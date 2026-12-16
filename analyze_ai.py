@@ -80,7 +80,7 @@ def run_pipeline():
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
     res = None
-    for m in ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-pro"]:
+    for m in ["gemini-2.5-pro", "gemini-3.8-flash", "gemini-2.5-flash"]:
         for _ in range(3):
             try:
                 res = client.models.generate_content(model=m, contents=prompt, config=types.GenerateContentConfig(response_mime_type="application/json"))
