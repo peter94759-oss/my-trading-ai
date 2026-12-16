@@ -46,9 +46,21 @@ def get_3day_calendar(now_tw):
         out.append(f"【{lbl[i]}】{dt.strftime('%Y/%m/%d')}（{wk[dt.weekday()]}）：{ev}")
     return "\n".join(out)
 
+def clamp_score(val):
+    try:
+        s = float(val)
+        if abs(s) > 5.0:
+            s = s / 20.0
+        return max(-5.0, min(5.0, round(s, 1)))
+    except Exception:
+        return 0.0
+
 def build_chips_and_opt_html(mc):
-    spot, der = mc.get("三大法人現貨買賣超", {}), mc.get("期權籌碼快報", {})
-    fut, big, ret = der.get("三大法人期貨未平倉", {}), der.get("大額交易人", {}), der.get("散戶指標", {})
+    spot = mc.get("三大法人現貨買賣超", {})
+    der = mc.get("期權籌碼快報", {})
+    fut = der.get("三大法人期貨未平倉", {})
+    big = der.get("大額交易人", {})
+    ret = der.get("散戶指標", {})
     items = [
         ("外資現貨買賣超", spot.get("外資", "N/A")), ("投信現貨買賣超", spot.get("投信", "N/A")),
         ("自營商現貨", spot.get("自營商", "N/A")), ("三大法人現貨合計", spot.get("合計", "N/A")),
@@ -57,12 +69,22 @@ def build_chips_and_opt_html(mc):
         ("前五大交易人淨部位", big.get("前五大", "N/A")), ("前十大交易人淨部位", big.get("前十大", "N/A")),
         ("小台散戶指標", ret.get("小台散戶指標", "N/A")), ("微台散戶 / 匯率", f"{ret.get('微台散戶指標', 'N/A')} / {mc.get('台幣匯率', 'N/A')}")
     ]
-    grid = '<div class="chips-grid">' + "".join([f'<div class="chip-box"><div class="chip-lbl">{k}</div><div class="chip-num {"txt-bear" if "-" in str(v) else ("txt-bull" if "+" in str(v) else "")}">{html.escape(str(v))}</div></div>' for k, v in items]) + '</div>'
+    grid = '<div class="chips-grid">' + "".join([
+        f'<div class="chip-box"><div class="chip-lbl">{k}</div><div class="chip-num {"txt-bear" if "-" in str(v) else ("txt-bull" if "+" in str(v) else "")}">{html.escape(str(v))}</div></div>'
+        for k, v in items
+    ]) + '</div>'
+
     seq = der.get("選擇權未平倉序列", [])
     if not seq:
         return grid, '<div class="sub-text" style="padding:12px;background:var(--bg);border-radius:8px;">暫無最新選擇權序列資料（可能為休市或資料更新中）</div>'
     mx = max((max(x["call_oi"], x["put_oi"]) for x in seq), default=1)
-    rows = "".join([f'<div class="opt-row {"row-highlight" if (x["is_max_call"] or x["is_max_put"]) else ""}"><div class="opt-call-cell"><div class="opt-call-bar" style="width:{int(x["call_oi"]/mx*92)}%;"></div>{"<span class=max-tag-call>壓</span>" if x["is_max_call"] else ""}<span class="opt-val">{x["call_oi"]:,}</span></div><div class="opt-strike">{x["strike"]}</div><div class="opt-put-cell"><div class="opt-put-bar" style="width:{int(x["put_oi"]/mx*92)}%;"></div><span class="opt-val">{x["put_oi"]:,}</span>{"<span class=max-tag-put>支</span>" if x["is_max_put"] else ""}</div></div>' for x in seq])
+    rows = "".join([
+        f'<div class="opt-row {"row-highlight" if (x["is_max_call"] or x["is_max_put"]) else ""}">'
+        f'<div class="opt-call-cell"><div class="opt-call-bar" style="width:{int(x["call_oi"]/mx*92)}%;"></div>{"<span class=max-tag-call>壓</span>" if x["is_max_call"] else ""}<span class="opt-val">{x["call_oi"]:,}</span></div>'
+        f'<div class="opt-strike">{x["strike"]}</div>'
+        f'<div class="opt-put-cell"><div class="opt-put-bar" style="width:{int(x["put_oi"]/mx*92)}%;"></div><span class="opt-val">{x["put_oi"]:,}</span>{"<span class=max-tag-put>支</span>" if x["is_max_put"] else ""}</div></div>'
+        for x in seq
+    ])
     return grid, f'<div class="opt-chart"><div class="opt-header"><div>Call 買權未平倉 (壓力)</div><div>履約價</div><div>Put 賣權未平倉 (支撐)</div></div>{rows}</div>'
 
 def run_pipeline():
@@ -83,7 +105,7 @@ def run_pipeline():
         f"技術面數據：\n{json.dumps(get_technical_data(), ensure_ascii=False)}",
         f"總經與完整籌碼快報：\n{json.dumps(mc, ensure_ascii=False)}",
         f"近48小時新聞：\n{get_industry_news()}",
-        "請輸出純 JSON（繁體中文），包含 5 個鍵值：overall_decision(含 market_stance, total_score, position_sizing, wave_stage, action_plan)、calendar_3days(陣列3筆，含 day_label, date, event, action_tip)、major_news_impact(陣列3~5筆，含 title, sentiment, us_score, tw_score, impact_targets)、key_levels_check(陣列2~3筆，含 target, status, detail)、five_dimensions(陣列5筆，含 name, score, analysis)。"
+        "請輸出純 JSON（繁體中文），所有 score 評分（含 total_score、us_score、tw_score 與五大維度 score）必須嚴格限制在 -5.0 到 +5.0 之間的浮點數（例如 +2.5 或 -1.5，絕對不可超過 5.0），並包含 5 個鍵值：overall_decision(含 market_stance, total_score, position_sizing, wave_stage, action_plan)、calendar_3days(陣列3筆，含 day_label, date, event, action_tip)、major_news_impact(陣列3~5筆，含 title, sentiment, us_score, tw_score, impact_targets)、key_levels_check(陣列2~3筆，含 target, status, detail)、five_dimensions(固定5筆：(一) 產業面、(二) 貨幣政策面、(三) 總體經濟面、(四) 技術分析面、(五) 籌碼供需與紀律面，含 name, score, analysis)。"
     ])
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
@@ -103,17 +125,30 @@ def run_pipeline():
     chips_html, opt_html = build_chips_and_opt_html(mc)
     ov = data.get("overall_decision", {})
     stance = str(ov.get("market_stance", "轉折觀察"))
+    tot_sc = clamp_score(ov.get("total_score", 0))
 
     cal_html = "".join([f'<div class="cal-item"><div class="cal-tag">{html.escape(str(c.get("day_label","")))} · {html.escape(str(c.get("date","")))}</div><div class="cal-event">{html.escape(str(c.get("event","")))}</div><div class="cal-tip">💡 {html.escape(str(c.get("action_tip","")))}</div></div>' for c in data.get("calendar_3days", [])])
-    news_rows = "".join([f'<tr><td><strong>{html.escape(str(n.get("title","")))}</strong><br><span class="sub-text">{html.escape(str(n.get("impact_targets","")))}</span></td><td><span class="badge {"bear" if "空" in str(n.get("sentiment","")) else ("bull" if "多" in str(n.get("sentiment","")) else "neut")}">{html.escape(str(n.get("sentiment","")))}</span></td><td class="num-col {"txt-bear" if float(n.get("us_score",0))<0 else "txt-bull"}">{float(n.get("us_score",0)):+.1f}</td><td class="num-col {"txt-bear" if float(n.get("tw_score",0))<0 else "txt-bull"}">{float(n.get("tw_score",0)):+.1f}</td></tr>' for n in data.get("major_news_impact", [])])
+    news_rows = ""
+    for n in data.get("major_news_impact", []):
+        us_s, tw_s = clamp_score(n.get("us_score", 0)), clamp_score(n.get("tw_score", 0))
+        sent = str(n.get("sentiment", ""))
+        b_cls = "bear" if "空" in sent else ("bull" if ("多" in sent or "正面" in sent) else "neut")
+        news_rows += f'<tr><td><strong>{html.escape(str(n.get("title","")))}</strong><br><span class="sub-text">{html.escape(str(n.get("impact_targets","")))}</span></td><td><span class="badge {b_cls}">{html.escape(sent)}</span></td><td class="num-col {"txt-bear" if us_s<0 else "txt-bull"}">{us_s:+.1f}</td><td class="num-col {"txt-bear" if tw_s<0 else "txt-bull"}">{tw_s:+.1f}</td></tr>'
+
     lvl_html = "".join([f'<div class="level-box"><div class="level-title">{html.escape(str(l.get("target","")))}</div><div class="level-status">{html.escape(str(l.get("status","")))}</div><div class="sub-text">{html.escape(str(l.get("detail","")))}</div></div>' for l in data.get("key_levels_check", [])])
-    dims_html = "".join([f'<div class="dim-card"><div class="dim-header"><span class="dim-name">{html.escape(str(d.get("name","")))}</span><span class="badge {"bear" if float(d.get("score",0))<=-2 else ("bull" if float(d.get("score",0))>=2 else "neut")}">{float(d.get("score",0)):+.1f}</span></div><div class="progress-bg"><div class="progress-fill" style="width:{min(100,max(5,int((float(d.get("score",0))+5)*10)))}%;background:{"#f85149" if float(d.get("score",0))<=-2 else ("#3fb950" if float(d.get("score",0))>=2 else "#d29922")};"></div></div><div class="dim-desc">{html.escape(str(d.get("analysis","")))}</div></div>' for d in data.get("five_dimensions", [])])
+    dims_html = ""
+    for d in data.get("five_dimensions", []):
+        sc = clamp_score(d.get("score", 0))
+        b_cls = "bear" if sc <= -1.5 else ("bull" if sc >= 1.5 else "neut")
+        bar_c = "#f85149" if sc <= -1.5 else ("#3fb950" if sc >= 1.5 else "#d29922")
+        pct = min(100, max(5, int((sc + 5) * 10)))
+        dims_html += f'<div class="dim-card"><div class="dim-header"><span class="dim-name">{html.escape(str(d.get("name","")))}</span><span class="badge {b_cls}">{sc:+.1f}</span></div><div class="progress-bg"><div class="progress-fill" style="width:{pct}%;background:{bar_c};"></div></div><div class="dim-desc">{html.escape(str(d.get("analysis","")))}</div></div>'
 
     rep = {
         "__UPDATE_TIME__": html.escape(ts),
         "__STANCE_CLS__": "bear" if ("空" in stance or "跌" in stance) else ("bull" if "多" in stance else "neut"),
         "__STANCE__": html.escape(stance),
-        "__TOTAL_SCORE__": html.escape(str(ov.get("total_score", "0"))),
+        "__TOTAL_SCORE__": f"{tot_sc:+.1f}",
         "__POSITION_SIZING__": html.escape(str(ov.get("position_sizing", ""))),
         "__WAVE_STAGE__": html.escape(str(ov.get("wave_stage", ""))),
         "__ACTION_PLAN__": html.escape(str(ov.get("action_plan", ""))),
