@@ -1,14 +1,12 @@
 import yfinance as yf
 import pandas as pd
 import requests
-import xml.etree.ElementTree as ET
 from tavily import TavilyClient
 from datetime import datetime, timedelta
 import os
 
 def get_youtube_channel_latest():
-    """自動抓取 @rockefellerliu1768 (紀律的投資者) 最新影片標題與簡介"""
-    channel_id = "UCu3_X3S_C_S1R-0V3_hL5_A" # 備援透過 Tavily 精準檢索最新影片
+    """自動抓取 @rockefellerliu1768 (紀律的投資者) 最新影片"""
     latest_videos = []
     try:
         tavily = TavilyClient(api_key=os.environ["TAVILY_API_KEY"])
@@ -21,128 +19,190 @@ def get_youtube_channel_latest():
         for r in res.get("results", []):
             latest_videos.append(f"- {r['title']}: {r['content'][:180]}...")
     except Exception as e:
-        latest_videos.append(f"頻道動態抓取略過: {e}")
-    return "\n".join(latest_videos) if latest_videos else "近3日無新上架公開影片摘要"
+        latest_videos.append(f"頻道動態略過: {e}")
+    return "\n".join(latest_videos) if latest_videos else "無新上架公開影片"
 
 def get_technical_data():
-    """抓取(四)技術分析面：指數、AI指標股、NQ期貨與比特幣"""
+    """抓取技術分析面：指數、AI指標股、NQ期貨與比特幣"""
     tickers = {
         "NASDAQ": "^IXIC", "SOX": "^SOX", "TAIEX": "^TWII", 
-        "NVDA": "NVDA", "TSM": "TSM", "NQ_Futures": "NQ=F", "BTC": "BTC-USD"
+        "NVDA": "NVDA", "TSM": "TSM", "NQ_Futures": "NQ=F", "BTC": "BTC-USD", "VIX": "^VIX"
     }
     tech_summary = {}
     for name, symbol in tickers.items():
-        df = yf.download(symbol, period="2y", interval="1d", progress=False)
-        close = df['Close'].squeeze()
-        ma20 = close.rolling(20).mean().iloc[-1]
-        ma60 = close.rolling(60).mean().iloc[-1]
-        ma120 = close.rolling(120).mean().iloc[-1]
-        curr_price = close.iloc[-1]
-        prev_price = close.iloc[-2]
-        pct_change = (curr_price - prev_price) / prev_price * 100
-        
-        df_m = yf.download(symbol, period="5y", interval="1mo", progress=False)
-        high_m, low_m, close_m = df_m['High'].squeeze(), df_m['Low'].squeeze(), df_m['Close'].squeeze()
-        rsv = (close_m - low_m.rolling(9).min()) / (high_m.rolling(9).max() - low_m.rolling(9).min()) * 100
-        k_series = rsv.ewm(com=2, adjust=False).mean()
-        d_series = k_series.ewm(com=2, adjust=False).mean()
-        k_val, d_val = k_series.iloc[-1], d_series.iloc[-1]
-        
-        tech_summary[name] = {
-            "現價": round(float(curr_price), 2),
-            "日漲跌幅(%)": round(float(pct_change), 2),
-            "月線(20MA)": round(float(ma20), 2),
-            "季線(60MA)": round(float(ma60), 2),
-            "半年線(120MA)": round(float(ma120), 2),
-            "月K": round(float(k_val), 1),
-            "月D": round(float(d_val), 1)
-        }
+        try:
+            df = yf.download(symbol, period="2y", interval="1d", progress=False)
+            close = df['Close'].squeeze()
+            ma20 = close.rolling(20).mean().iloc[-1]
+            ma60 = close.rolling(60).mean().iloc[-1]
+            ma120 = close.rolling(120).mean().iloc[-1]
+            curr_price = close.iloc[-1]
+            prev_price = close.iloc[-2]
+            pct_change = (curr_price - prev_price) / prev_price * 100
+            
+            df_m = yf.download(symbol, period="5y", interval="1mo", progress=False)
+            high_m, low_m, close_m = df_m['High'].squeeze(), df_m['Low'].squeeze(), df_m['Close'].squeeze()
+            rsv = (close_m - low_m.rolling(9).min()) / (high_m.rolling(9).max() - low_m.rolling(9).min()) * 100
+            k_series = rsv.ewm(com=2, adjust=False).mean()
+            d_series = k_series.ewm(com=2, adjust=False).mean()
+            
+            tech_summary[name] = {
+                "現價": round(float(curr_price), 2),
+                "日漲跌幅(%)": round(float(pct_change), 2),
+                "月線(20MA)": round(float(ma20), 2),
+                "季線(60MA)": round(float(ma60), 2),
+                "半年線(120MA)": round(float(ma120), 2),
+                "月K": round(float(k_series.iloc[-1]), 1),
+                "月D": round(float(d_series.iloc[-1]), 1)
+            }
+        except Exception:
+            pass
     return tech_summary
 
-def get_futures_and_options():
-    """FinMind + 期交所 OpenAPI 雙重備援抓取期權籌碼"""
+def get_taifex_full_chips():
+    """完整抓取期交所與 FinMind：三大法人期貨、大額交易人、小台/微台散戶指標、PC Ratio、選擇權最大未平倉序列"""
     token = os.environ.get("FINMIND_API_KEY", "").strip()
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    url = "https://finmindtrade.com"
+    fm_url = "https://finmindtrade.com"
     start_date = (datetime.now() - timedelta(days=10)).strftime("%Y-%m-%d")
-    fut_info, opt_info = "", ""
 
+    chips_report = {
+        "日期": "最新交易日",
+        "三大法人期貨未平倉": {"外資": "N/A", "投信": "N/A", "自營商": "N/A", "合計": "N/A"},
+        "大額交易人": {"前五大": "N/A", "前十大": "N/A"},
+        "散戶指標": {"小台散戶指標": "N/A", "微台散戶指標": "N/A"},
+        "PC_Ratio": "N/A",
+        "選擇權未平倉序列": []
+    }
+
+    # 1. 抓取三大法人台指期(TX)未平倉 (FinMind 優先，期交所 OpenAPI 備援)
     try:
-        res_fut = requests.get(url, headers=headers, params={"dataset": "TaiwanFuturesInstitutionalInvestors", "data_id": "TX", "start_date": start_date}, timeout=10).json()
-        df_fut = pd.DataFrame(res_fut.get("data", []))
-        if not df_fut.empty:
-            latest_date = df_fut["date"].max()
-            df_latest = df_fut[df_fut["date"] == latest_date]
-            foreign_row = df_latest[df_latest["name"].astype(str).str.contains("外資", na=False)]
-            if not foreign_row.empty:
-                long_oi = int(foreign_row["long_open_interest_balance_volume"].iloc[0])
-                short_oi = int(foreign_row["short_open_interest_balance_volume"].iloc[0])
-                fut_info = f"{latest_date} 外資台指期淨未平倉: {long_oi - short_oi:+,} 口"
+        res_f = requests.get(fm_url, headers=headers, params={"dataset": "TaiwanFuturesInstitutionalInvestors", "data_id": "TX", "start_date": start_date}, timeout=12).json()
+        df_f = pd.DataFrame(res_f.get("data", []))
+        if not df_f.empty:
+            latest_d = df_f["date"].max()
+            chips_report["日期"] = latest_d
+            sub = df_f[df_f["date"] == latest_d]
+            total_net = 0
+            for _, r in sub.iterrows():
+                nm = str(r.get("name", ""))
+                net = int(r["long_open_interest_balance_volume"]) - int(r["short_open_interest_balance_volume"])
+                total_net += net
+                if "外資" in nm:
+                    chips_report["三大法人期貨未平倉"]["外資"] = f"{net:+,} 口"
+                elif "投信" in nm:
+                    chips_report["三大法人期貨未平倉"]["投信"] = f"{net:+,} 口"
+                elif "自營" in nm:
+                    chips_report["三大法人期貨未平倉"]["自營商"] = f"{net:+,} 口"
+            chips_report["三大法人期貨未平倉"]["合計"] = f"{total_net:+,} 口"
     except Exception:
         pass
 
-    if not fut_info:
+    if chips_report["三大法人期貨未平倉"]["外資"] == "N/A":
         try:
-            res_t = requests.get("https://taifex.com.tw", timeout=10).json()
-            for row in res_t:
-                if "臺股期貨" in row.get("ContractCode", "") and "外資" in row.get("Item", ""):
-                    fut_info = f"{row.get('Date', '')} 外資台指期淨未平倉: {row.get('NetOpenInterestVolume', 'N/A')} 口"
-                    break
-        except Exception as e:
-            fut_info = f"期貨抓取異常 ({e})"
+            res_t = requests.get("https://taifex.com.tw", timeout=12).json()
+            for r in res_t:
+                if "臺股期貨" in r.get("ContractCode", ""):
+                    chips_report["日期"] = r.get("Date", chips_report["日期"])
+                    item = r.get("Item", "")
+                    net_v = r.get("NetOpenInterestVolume", "0")
+                    if "外資" in item:
+                        chips_report["三大法人期貨未平倉"]["外資"] = f"{net_v} 口"
+                    elif "投信" in item:
+                        chips_report["三大法人期貨未平倉"]["投信"] = f"{net_v} 口"
+                    elif "自營" in item:
+                        chips_report["三大法人期貨未平倉"]["自營商"] = f"{net_v} 口"
+        except Exception:
+            pass
 
+    # 2. 計算小台(MTX)與微台(TMF)散戶多空指標 = -(三大法人淨未平倉) / 全市場總未平倉
+    for code, label in [("MTX", "小台散戶指標"), ("TMF", "微台散戶指標")]:
+        try:
+            res_m = requests.get(fm_url, headers=headers, params={"dataset": "TaiwanFuturesInstitutionalInvestors", "data_id": code, "start_date": start_date}, timeout=10).json()
+            df_m = pd.DataFrame(res_m.get("data", []))
+            res_oi = requests.get(fm_url, headers=headers, params={"dataset": "TaiwanFuturesDaily", "data_id": code, "start_date": start_date}, timeout=10).json()
+            df_oi = pd.DataFrame(res_oi.get("data", []))
+            if not df_m.empty and not df_oi.empty:
+                ld = df_m["date"].max()
+                inst_net = (df_m[df_m["date"] == ld]["long_open_interest_balance_volume"].sum() -
+                            df_m[df_m["date"] == ld]["short_open_interest_balance_volume"].sum())
+                tot_oi = df_oi[df_oi["date"] == ld]["open_interest"].max()
+                if tot_oi and tot_oi > 0:
+                    retail_ratio = (-inst_net / tot_oi) * 100
+                    chips_report["散戶指標"][label] = f"{retail_ratio:+.2f}%"
+        except Exception:
+            pass
+
+    # 3. 抓取大額交易人（前五大 / 前十大所有月份淨部位）
     try:
-        res_opt = requests.get(url, headers=headers, params={"dataset": "TaiwanOptionOpenInterestPutCallRatio", "data_id": "TXO", "start_date": start_date}, timeout=10).json()
-        df_opt = pd.DataFrame(res_opt.get("data", []))
-        if not df_opt.empty:
-            latest_opt = df_opt.iloc[-1]
-            opt_info = f"{latest_opt.get('date', '')} 選擇權未平倉 P/C Ratio: {latest_opt.get('PutCallRatio', 'N/A')}%"
+        res_tr = requests.get("https://taifex.com.tw", timeout=12).json()
+        for r in res_tr:
+            if "臺股期貨" in r.get("ContractCode", "") and "所有" in r.get("ContractMonth", ""):
+                top5 = int(r.get("Top5SpecificInstitutionalBuyOpenInterest", 0)) - int(r.get("Top5SpecificInstitutionalSellOpenInterest", 0))
+                top10 = int(r.get("Top10SpecificInstitutionalBuyOpenInterest", 0)) - int(r.get("Top10SpecificInstitutionalSellOpenInterest", 0))
+                chips_report["大額交易人"]["前五大"] = f"{top5:+,} 口"
+                chips_report["大額交易人"]["前十大"] = f"{top10:+,} 口"
+                break
     except Exception:
         pass
 
-    if not opt_info:
-        try:
-            res_o = requests.get("https://taifex.com.tw", timeout=10).json()
-            if res_o:
-                latest_o = res_o[-1]
-                opt_info = f"{latest_o.get('Date', '')} 選擇權未平倉 P/C Ratio: {latest_o.get('PutCallRatio', 'N/A')}%"
-        except Exception as e:
-            opt_info = f"選擇權抓取異常 ({e})"
+    # 4. 抓取選擇權 P/C Ratio
+    try:
+        res_o = requests.get("https://taifex.com.tw", timeout=12).json()
+        if res_o:
+            chips_report["PC_Ratio"] = f"{res_o[-1].get('PutCallRatio', 'N/A')}%"
+    except Exception:
+        pass
 
-    return {"外資台指期未平倉": fut_info or "暫無資料", "選擇權PCRatio": opt_info or "暫無資料"}
+    # 5. 抓取選擇權最大未平倉量序列（近月履約價 Call vs Put 未平倉分佈）
+    try:
+        res_opt_daily = requests.get("https://taifex.com.tw", timeout=15).json()
+        df_opt = pd.DataFrame(res_opt_daily)
+        if not df_opt.empty and "Contract" in df_opt.columns:
+            txo = df_opt[df_opt["Contract"].str.strip() == "TXO"].copy()
+            if not txo.empty:
+                latest_opt_date = txo["Date"].max()
+                txo = txo[txo["Date"] == latest_opt_date]
+                # 取最近合約月份
+                nearest_contract = sorted(txo["ContractMonth(Week)"].unique())[0]
+                txo = txo[txo["ContractMonth(Week)"] == nearest_contract]
+                txo["StrikePrice"] = pd.to_numeric(txo["StrikePrice"], errors="coerce")
+                txo["OpenInterest"] = pd.to_numeric(txo["OpenInterest"], errors="coerce").fillna(0)
+                
+                calls = txo[txo["CallPut"].str.contains("買|Call", na=False)].groupby("StrikePrice")["OpenInterest"].sum()
+                puts = txo[txo["CallPut"].str.contains("賣|Put", na=False)].groupby("StrikePrice")["OpenInterest"].sum()
+                
+                strikes = sorted(set(calls.index).union(set(puts.index)))
+                # 找出最大未平倉履約價作為中心，取上下各 7 檔共 15 檔履約價
+                if strikes:
+                    max_call_strike = calls.idxmax() if not calls.empty else strikes[len(strikes)//2]
+                    max_put_strike = puts.idxmax() if not puts.empty else strikes[len(strikes)//2]
+                    mid_strike = (max_call_strike + max_put_strike) / 2
+                    near_strikes = sorted(strikes, key=lambda x: abs(x - mid_strike))[:15]
+                    near_strikes = sorted(near_strikes)
+                    
+                    seq_list = []
+                    for st in near_strikes:
+                        c_oi = int(calls.get(st, 0))
+                        p_oi = int(puts.get(st, 0))
+                        seq_list.append({
+                            "strike": int(st),
+                            "call_oi": c_oi,
+                            "put_oi": p_oi,
+                            "is_max_call": (st == max_call_strike),
+                            "is_max_put": (st == max_put_strike)
+                        })
+                    chips_report["選擇權未平倉序列"] = seq_list
+    except Exception:
+        pass
+
+    return chips_report
 
 def get_macro_and_chips():
-    """抓取總經與台股籌碼"""
+    """彙整總經、現貨三大法人與完整期權籌碼"""
     twd = yf.Ticker("TWD=X").history(period="5d")['Close'].iloc[-1]
     us10y = yf.Ticker("^TNX").history(period="5d")['Close'].iloc[-1]
     wti = yf.Ticker("CL=F").history(period="5d")['Close'].iloc[-1]
+    
+    spot_inst = {"外資": "N/A", "投信": "N/A", "自營商": "N/A", "合計": "N/A"}
     try:
-        res = requests.get("https://twse.com.tw", timeout=10).json()
-        inst_data = res.get('data', [])
-    except Exception as e:
-        inst_data = f"暫無資料 ({e})"
-    return {
-        "台幣匯率": round(float(twd), 3),
-        "美債10年殖利率": round(float(us10y), 3),
-        "WTI原油": round(float(wti), 2),
-        "台股三大法人現貨買賣超": inst_data,
-        "期貨與選擇權籌碼": get_futures_and_options()
-    }
-
-def get_industry_news():
-    """抓取近48小時重大財經新聞"""
-    tavily = TavilyClient(api_key=os.environ["TAVILY_API_KEY"])
-    queries = [
-        "US stock market breaking news Nasdaq S&P 500",
-        "NVIDIA Anthropic AI financing data center news",
-        "TSMC Taiwan stock market foreign investors news"
-    ]
-    news_list = []
-    for q in queries:
-        try:
-            res = tavily.search(query=q, topic="news", days=2, search_depth="basic", max_results=3)
-            for r in res.get('results', []):
-                news_list.append(f"- {r['title']}: {r['content'][:150]}...")
-        except Exception:
-            pass
-    return "\n".join(news_list)
