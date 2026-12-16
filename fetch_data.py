@@ -62,7 +62,7 @@ def get_macro_and_chips():
         inst_data = res.get('data', [])
     except Exception as e:
         inst_data = f"暫無最新盤後資料 ({str(e)})"
-    
+
     return {
         "台幣匯率": round(float(twd), 3),
         "美債10年殖利率": round(float(us10y), 3),
