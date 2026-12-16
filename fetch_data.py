@@ -136,16 +136,29 @@ def get_macro_and_chips():
     }
 
 def get_industry_news():
-    """抓取(一)產業面與總經政策最新新聞"""
+    """全面觀測近48小時可能衝擊美股與台股的重大突發新聞"""
     tavily = TavilyClient(api_key=os.environ["TAVILY_API_KEY"])
-    queries = [
-        "NVIDIA AI server inventory export controls data center tax news",
-        "US Core PPI inflation Federal Reserve rate hike 2027",
-        "US stock lockup expiration IPO supply 2027"
+    radar_queries = [
+        ("美股大盤突發重大新聞", "US stock market breaking news selloff rally Nasdaq S&P 500"),
+        ("聯準會與總經通膨動態", "Federal Reserve interest rate inflation PPI CPI breaking news"),
+        ("AI產業鏈與晶片管制", "NVIDIA AI server export controls data center tax hyperscalers"),
+        ("台股與台積電供應鏈重訊", "TSMC Taiwan semiconductor stock market news foreign investors"),
+        ("美股籌碼與IPO解禁動態", "US stock lockup expiration IPO supply Wall Street")
     ]
     news_list = []
-    for q in queries:
-        response = tavily.search(query=q, search_depth="basic", max_results=3)
-        for r in response['results']:
-            news_list.append(f"- {r['title']}: {r['content'][:150]}...")
+    for category, q in radar_queries:
+        try:
+            response = tavily.search(
+                query=q, 
+                topic="news", 
+                days=2, 
+                search_depth="basic", 
+                max_results=3
+            )
+            news_list.append(f"【{category}】")
+            for r in response.get('results', []):
+                pub_date = r.get('published_date', '近期')
+                news_list.append(f"- ({pub_date}) {r['title']}: {r['content'][:160]}...")
+        except Exception as e:
+            news_list.append(f"【{category}】抓取異常: {e}")
     return "\n".join(news_list)
