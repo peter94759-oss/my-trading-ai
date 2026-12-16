@@ -23,7 +23,8 @@ def get_market_data():
 
     spot = {"外資": "N/A", "投信": "N/A", "自營商": "N/A", "合計": "N/A"}
     try:
-        res = requests.get("https://twse.com.tw", timeout=12).json()
+        twse_api = "https://twse.com.tw" + "/rwd/zh/fund/BFI82U?response=json"
+        res = requests.get(twse_api, timeout=12).json()
         for r in res.get("data", []):
             nm, val = str(r[0]), f"{round(float(str(r[3]).replace(',', '')) / 1e8, 2):+.2f} 億"
             if "外資及陸資(不含" in nm: spot["外資"] = val
@@ -35,7 +36,7 @@ def get_market_data():
 
     token = os.environ.get("FINMIND_API_KEY", "").strip()
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    fm_url = "https://finmindtrade.com"
+    fm_url = "https://finmindtrade.com" + "/api/v4/data"
     start_d = (datetime.now() - timedelta(days=10)).strftime("%Y-%m-%d")
 
     fut = {"外資": "N/A", "投信": "N/A", "自營商": "N/A", "合計": "N/A"}
@@ -68,9 +69,10 @@ def get_market_data():
         except Exception:
             pass
 
+    taifex_base = "https://taifex.com.tw"
     big = {"前五大": "N/A", "前十大": "N/A"}
     try:
-        for r in requests.get("https://taifex.com.tw", timeout=12).json():
+        for r in requests.get(taifex_base + "MarketDataOfLargeTradersFuturesContractsBytheDate", timeout=12).json():
             if "臺股期貨" in r.get("ContractCode", "") and "所有" in r.get("ContractMonth", ""):
                 t5 = int(r.get("Top5SpecificInstitutionalBuyOpenInterest", 0)) - int(r.get("Top5SpecificInstitutionalSellOpenInterest", 0))
                 t10 = int(r.get("Top10SpecificInstitutionalBuyOpenInterest", 0)) - int(r.get("Top10SpecificInstitutionalSellOpenInterest", 0))
@@ -81,9 +83,9 @@ def get_market_data():
 
     pc_ratio, opt_seq = "N/A", []
     try:
-        res_o = requests.get("https://taifex.com.tw", timeout=12).json()
+        res_o = requests.get(taifex_base + "PutCallRatio", timeout=12).json()
         if res_o: pc_ratio = f"{res_o[-1].get('PutCallRatio', 'N/A')}%"
-        df_opt = pd.DataFrame(requests.get("https://taifex.com.tw", timeout=15).json())
+        df_opt = pd.DataFrame(requests.get(taifex_base + "DailyMarketReportOpt", timeout=15).json())
         if not df_opt.empty and "Contract" in df_opt.columns:
             txo = df_opt[df_opt["Contract"].str.strip() == "TXO"].copy()
             txo = txo[txo["Date"] == txo["Date"].max()]
