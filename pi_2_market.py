@@ -21,13 +21,12 @@ def get_market_data():
         except Exception:
             quotes[k] = {"price": "N/A", "chg_pct": 0, "ma20": "N/A", "ma60": "N/A"}
 
-    hdr_browser = {"User-Agent": "Mozilla/5.0"}
+    hdr = {"User-Agent": "Mozilla/5.0"}
 
     # 1. 證交所三大法人現貨買賣超
     spot = {"外資": "N/A", "投信": "N/A", "自營商": "N/A", "合計": "N/A"}
     try:
-        twse_url = "https://" + "https://twse.com.tw/rwd/zh/fund/BFI82U?response=json"
-        res = requests.get(twse_url, headers=hdr_browser, timeout=12).json()
+        res = requests.get("https://twse.com.tw", headers=hdr, timeout=12).json()
         for r in res.get("data", []):
             nm, val = str(r[0]), f"{round(float(str(r[3]).replace(',', '')) / 1e8, 2):+.2f} 億"
             if "外資及陸資(不含" in nm: spot["外資"] = val
@@ -40,7 +39,7 @@ def get_market_data():
     # 2. 三大法人台指期未平倉（FinMind 優先，期交所 OpenAPI 備援）
     token = os.environ.get("FINMIND_API_KEY", "").strip()
     fm_headers = {"Authorization": f"Bearer {token}"} if token else {}
-    fm_url = "https://" + "https://finmindtrade.com"
+    fm_url = "https://finmindtrade.com"
     start_d = (datetime.now() - timedelta(days=10)).strftime("%Y-%m-%d")
 
     fut = {"外資": "N/A", "投信": "N/A", "自營商": "N/A", "合計": "N/A"}
@@ -60,10 +59,10 @@ def get_market_data():
     except Exception:
         pass
 
-    taifex_v1 = "https://" + "https://taifex.com.tw/v1/"
+    taifex_v1 = "https://taifex.com.tw"
     if fut["外資"] == "N/A":
         try:
-            for r in requests.get(taifex_v1 + "MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate", headers=hdr_browser, timeout=12).json():
+            for r in requests.get(taifex_v1 + "MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate", headers=hdr, timeout=12).json():
                 if "臺股期貨" in r.get("ContractCode", ""):
                     item, net_v = r.get("Item", ""), r.get("NetOpenInterestVolume", "0")
                     if "外資" in item: fut["外資"] = f"{net_v} 口"
@@ -89,7 +88,7 @@ def get_market_data():
     # 4. 大額交易人（前五大 / 前十大）
     big = {"前五大": "N/A", "前十大": "N/A"}
     try:
-        for r in requests.get(taifex_v1 + "MarketDataOfLargeTradersFuturesContractsBytheDate", headers=hdr_browser, timeout=12).json():
+        for r in requests.get(taifex_v1 + "MarketDataOfLargeTradersFuturesContractsBytheDate", headers=hdr, timeout=12).json():
             if "臺股期貨" in r.get("ContractCode", "") and "所有" in r.get("ContractMonth", ""):
                 t5 = int(r.get("Top5SpecificInstitutionalBuyOpenInterest", 0)) - int(r.get("Top5SpecificInstitutionalSellOpenInterest", 0))
                 t10 = int(r.get("Top10SpecificInstitutionalBuyOpenInterest", 0)) - int(r.get("Top10SpecificInstitutionalSellOpenInterest", 0))
@@ -101,9 +100,9 @@ def get_market_data():
     # 5. 選擇權 P/C Ratio 與未平倉序列
     pc_ratio, opt_seq = "N/A", []
     try:
-        res_o = requests.get(taifex_v1 + "PutCallRatio", headers=hdr_browser, timeout=12).json()
+        res_o = requests.get(taifex_v1 + "PutCallRatio", headers=hdr, timeout=12).json()
         if res_o: pc_ratio = f"{res_o[-1].get('PutCallRatio', 'N/A')}%"
-        df_opt = pd.DataFrame(requests.get(taifex_v1 + "DailyMarketReportOpt", headers=hdr_browser, timeout=15).json())
+        df_opt = pd.DataFrame(requests.get(taifex_v1 + "DailyMarketReportOpt", headers=hdr, timeout=15).json())
         if not df_opt.empty and "Contract" in df_opt.columns:
             txo = df_opt[df_opt["Contract"].str.strip() == "TXO"].copy()
             if not txo.empty:
