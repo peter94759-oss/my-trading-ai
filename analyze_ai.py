@@ -1,5 +1,6 @@
 import os
 import json
+import time
 from datetime import datetime, timezone, timedelta
 from google import genai
 from fetch_data import get_technical_data, get_macro_and_chips, get_industry_news
@@ -41,12 +42,28 @@ def run_pipeline():
     請直接輸出一段完整、具備現代暗黑金融風格（Dark Mode）的 HTML 網頁原始碼（包含 CSS 樣式卡片排版），不要包含 ```html 標記。
     """
 
-    # 3. 呼叫 Google Gemini API
+    # 3. 呼叫 Google Gemini API（內建自動重試與備援模型切換）
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    response = client.models.generate_content(
-        model="gemini-3.8-flash",
-        contents=prompt,
-    )
+    models_to_try = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-pro"]
+    response = None
+
+    for model_name in models_to_try:
+        for attempt in range(3):
+            try:
+                print(f"正在呼叫 {model_name} (第 {attempt + 1} 次嘗試)...")
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                )
+                break
+            except Exception as e:
+                print(f"{model_name} 暫時忙碌或異常: {e}")
+                time.sleep(10)
+        if response is not None:
+            break
+
+    if response is None:
+        raise RuntimeError("所有備援模型皆暫時無法連線，請稍後再試。")
     
     # 4. 清理標記並在網頁最上方強制嵌入醒目的「最後更新時間」狀態列
     html_content = response.text.replace("```html", "").replace("```", "")
