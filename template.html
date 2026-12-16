@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AI交易戰情室">
+<title>AI 五維度盤前交易戰情室</title>
+<style>
+  :root {
+    --bg: #0d1117; --card: #161b22; --border: #30363d;
+    --text: #e6edf3; --sub: #8b949e; --accent: #58a6ff;
+    --bear: #f85149; --bear-bg: rgba(248,81,73,0.15);
+    --bull: #3fb950; --bull-bg: rgba(63,185,80,0.15);
+    --neut: #d29922; --neut-bg: rgba(210,153,34,0.15);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+    line-height: 1.55; padding-bottom: 40px;
+  }
+  .top-bar {
+    background: #161b22; border-bottom: 1px solid var(--border);
+    padding: 12px 16px; text-align: center; font-size: 13px; color: var(--accent);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .container { max-width: 920px; margin: 0 auto; padding: 16px; }
+  .hero-card {
+    background: linear-gradient(145deg, #161b22, #1c2331);
+    border: 1px solid var(--border); border-radius: 14px; padding: 20px; margin-bottom: 18px;
+  }
+  .hero-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+  .hero-title { font-size: 20px; font-weight: 700; }
+  .metrics-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+  .metric-pill { background: rgba(13,17,23,0.7); border: 1px solid var(--border); border-radius: 10px; padding: 10px; text-align: center; }
+  .metric-label { font-size: 12px; color: var(--sub); }
+  .metric-val { font-size: 16px; font-weight: 700; margin-top: 2px; color: #fff; }
+  .action-box { background: rgba(88,166,255,0.08); border-left: 3px solid var(--accent); padding: 12px 14px; border-radius: 6px; font-size: 14px; margin-top: 10px; }
+  .section-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 18px; }
+  .sec-title { font-size: 16px; font-weight: 700; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .bear { background: var(--bear-bg); color: var(--bear); border: 1px solid rgba(248,81,73,0.4); }
+  .bull { background: var(--bull-bg); color: var(--bull); border: 1px solid rgba(63,185,80,0.4); }
+  .neut { background: var(--neut-bg); color: var(--neut); border: 1px solid rgba(210,153,34,0.4); }
+  .txt-bear { color: var(--bear); font-weight: 700; }
+  .txt-bull { color: var(--bull); font-weight: 700; }
+  .sub-text { font-size: 13px; color: var(--sub); margin-top: 4px; }
+  .cal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+  .cal-item { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .cal-tag { font-size: 12px; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+  .cal-event { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .cal-tip { font-size: 12px; color: #d29922; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  th { color: var(--sub); font-size: 12px; font-weight: 600; }
+  .num-col { text-align: center; width: 64px; white-space: nowrap; }
+  .levels-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .level-box { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .level-title { font-size: 13px; color: var(--sub); }
+  .level-status { font-size: 15px; font-weight: 700; margin: 4px 0; }
+  .dim-card { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 10px; }
+  .dim-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .dim-name { font-weight: 700; font-size: 15px; }
+  .progress-bg { background: #21262d; height: 6px; border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
+  .progress-fill { height: 100%; border-radius: 4px; }
+  .dim-desc { font-size: 13.5px; color: #c9d1d9; }
+  @media (max-width: 600px) { .metrics-row { grid-template-columns: 1fr; } .hero-title { font-size: 18px; } }
+</style>
+</head>
+<body>
+  <div class="top-bar">🕒 最後更新：<strong>__UPDATE_TIME__</strong>（交易日 08:10 自動更新）</div>
+  <div class="container">
+    <div class="hero-card">
+      <div class="hero-top">
+        <div class="hero-title">🧭 今日盤前交易決策總覽</div>
+        <span class="badge __STANCE_CLS__">__STANCE__</span>
+      </div>
+      <div class="metrics-row">
+        <div class="metric-pill"><div class="metric-label">綜合多空評分</div><div class="metric-val">__TOTAL_SCORE__ / 5.0</div></div>
+        <div class="metric-pill"><div class="metric-label">建議持股 / 現金水位</div><div class="metric-val">__POSITION_SIZING__</div></div>
+        <div class="metric-pill"><div class="metric-label">目前波浪與趨勢位階</div><div class="metric-val">__WAVE_STAGE__</div></div>
+      </div>
+      <div class="action-box"><strong>📋 核心操作策略：</strong>__ACTION_PLAN__</div>
+    </div>
+
+    <div class="section-card">
+      <div class="sec-title">📅 未來 3 日台美股重點行事曆（今日 / 明天 / 後天）</div>
+      <div class="cal-grid">__CALENDAR_HTML__</div>
+    </div>
+
+    <div class="section-card">
+      <div class="sec-title">🚨 重大突發新聞衝擊評測（美股 & 台股）</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>重大事件與受影響供應鏈</th><th>性質</th><th class="num-col">美股衝擊</th><th class="num-col">台股衝擊</th></tr></thead>
+          <tbody>__NEWS_ROWS__</tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="section-card">
+      <div class="sec-title">🎯 關鍵點位與盤勢驗證</div>
+      <div class="levels-grid">__LEVELS_HTML__</div>
+    </div>
+
+    <div class="section-card">
+      <div class="sec-title">📊 五大維度深度評測（-5 極空 ～ +5 極多）</div>
+      <div>__DIMS_HTML__</div>
+    </div>
+  </div>
+</body>
+</html>
