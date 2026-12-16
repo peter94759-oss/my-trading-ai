@@ -49,14 +49,16 @@ def get_technical_data():
     return tech_summary
 
 def get_futures_and_options():
-    """透過 FinMind API 抓取外資台指期未平倉與選擇權 P/C Ratio"""
-    token = os.environ.get("FINMIND_API_KEY", "")
+    """優先透過 FinMind API，若無資料則自動切換台灣期交所 OpenAPI 抓取期權籌碼"""
+    token = os.environ.get("FINMIND_API_KEY", "").strip()
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    url = "https://api.finmindtrade.com/api/v4/data"
-    start_date = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d")
+    url = "https://finmindtrade.com"
+    start_date = (datetime.now() - timedelta(days=10)).strftime("%Y-%m-%d")
     
-    # 1. 抓取台指期(TX)三大法人未平倉
-    fut_info = "暫無期貨數據"
+    fut_info = ""
+    opt_info = ""
+
+    # --- 1. 抓取台指期(TX)外資未平倉 ---
     try:
         params_fut = {
             "dataset": "TaiwanFuturesInstitutionalInvestors",
@@ -68,17 +70,33 @@ def get_futures_and_options():
         if not df_fut.empty:
             latest_date = df_fut["date"].max()
             df_latest = df_fut[df_fut["date"] == latest_date]
-            foreign_row = df_latest[df_latest["name"].str.contains("外資", na=False)]
+            # 兼容「外資」或「外資及陸資」名稱
+            foreign_row = df_latest[df_latest["name"].astype(str).str.contains("外資", na=False)]
             if not foreign_row.empty:
                 long_oi = int(foreign_row["long_open_interest_balance_volume"].iloc[0])
                 short_oi = int(foreign_row["short_open_interest_balance_volume"].iloc[0])
                 net_oi = long_oi - short_oi
                 fut_info = f"{latest_date} 外資台指期淨未平倉: {net_oi:+,} 口 (多單 {long_oi:,} / 空單 {short_oi:,})"
-    except Exception as e:
-        fut_info = f"期貨抓取異常 ({str(e)})"
+    except Exception:
+        pass
 
-    # 2. 抓取臺指選擇權(TXO)未平倉 P/C Ratio
-    opt_info = "暫無選擇權數據"
+    # 備援：若 FinMind 未回傳，改抓期交所官方 OpenAPI (免金鑰)
+    if not fut_info:
+        try:
+            taifex_fut_url = "https://taifex.com.tw"
+            res_t = requests.get(taifex_fut_url, timeout=10).json()
+            for row in res_t:
+                if "臺股期貨" in row.get("ContractCode", "") and "外資" in row.get("Item", ""):
+                    date_str = row.get("Date", "")
+                    net_oi = row.get("NetOpenInterestVolume", "N/A")
+                    long_oi = row.get("LongOpenInterestVolume", "N/A")
+                    short_oi = row.get("ShortOpenInterestVolume", "N/A")
+                    fut_info = f"{date_str} 外資台指期淨未平倉: {net_oi} 口 (多單 {long_oi} / 空單 {short_oi})"
+                    break
+        except Exception as e:
+            fut_info = f"期貨抓取異常 ({str(e)})"
+
+    # --- 2. 抓取臺指選擇權(TXO)未平倉 P/C Ratio ---
     try:
         params_opt = {
             "dataset": "TaiwanOptionOpenInterestPutCallRatio",
@@ -92,10 +110,26 @@ def get_futures_and_options():
             opt_date = latest_opt.get("date", "")
             pc_oi = latest_opt.get("PutCallRatio", latest_opt.get("put_call_ratio", "N/A"))
             opt_info = f"{opt_date} 臺指選擇權未平倉 P/C Ratio: {pc_oi}%"
-    except Exception as e:
-        opt_info = f"選擇權抓取異常 ({str(e)})"
+    except Exception:
+        pass
 
-    return {"外資台指期未平倉": fut_info, "選擇權PCRatio": opt_info}
+    # 備援：若 FinMind 未回傳，改抓期交所官方 OpenAPI (免金鑰)
+    if not opt_info:
+        try:
+            taifex_opt_url = "https://taifex.com.tw"
+            res_o = requests.get(taifex_opt_url, timeout=10).json()
+            if res_o:
+                latest_o = res_o[-1]
+                opt_date = latest_o.get("Date", "")
+                pc_oi = latest_o.get("PutCallRatio", "N/A")
+                opt_info = f"{opt_date} 臺指選擇權未平倉 P/C Ratio: {pc_oi}%"
+        except Exception as e:
+            opt_info = f"選擇權抓取異常 ({str(e)})"
+
+    return {
+        "外資台指期未平倉": fut_info or "暫無最新期貨資料",
+        "選擇權PCRatio": opt_info or "暫無最新選擇權資料"
+    }
 
 def get_macro_and_chips():
     """抓取(二)(三)總經與(五)籌碼匯率"""
@@ -111,7 +145,7 @@ def get_macro_and_chips():
     except Exception as e:
         inst_data = f"暫無最新盤後資料 ({str(e)})"
         
-    deriv_data = get_futures_and_options()
+    deriv_data = get_futures_and_chips_wrapper() if False else get_futures_and_options()
     
     return {
         "台幣匯率": round(float(twd), 3),
