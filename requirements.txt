@@ -1,6 +1,6 @@
 yfinance
 pandas
-pandas_ta
 requests
 google-genai
 tavily-python
+
