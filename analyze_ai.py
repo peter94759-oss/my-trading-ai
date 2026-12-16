@@ -1,3 +1,4 @@
+```python
 import os
 import json
 import time
@@ -59,7 +60,6 @@ def score_badge(score):
     return f'<span class="badge neut">🟡 轉折/中性 ({s:+.1f})</span>', "#d29922"
 
 def build_chips_and_opt_html(macro_chips):
-    """將抓到的期現貨籌碼與選擇權未平倉序列轉為視覺化卡片與雙向長條圖"""
     spot = macro_chips.get("三大法人現貨買賣超", {})
     der = macro_chips.get("期權籌碼快報", {})
     fut = der.get("三大法人期貨未平倉", {})
@@ -199,26 +199,44 @@ def run_pipeline():
     user_notes = load_user_notes()
     cal_3d = get_3day_calendar(now_tw)
 
-    prompt = f"""
-    你是專業總經與波浪量化分析師。請綜合以下數據與【紀律的投資者(@rockefellerliu1768)最新分析框架】，產出今日盤前交易決策 JSON：
-
-    【核心轉折框架與確認訊號（最高優先級）】
-    1. 產業面轉折：NVDA 允許亞馬遜延後近一年付款並提供融資擔保（AI降準），Anthropic 補貼資料中心利息（AI降息），化解 Neocloud 資金斷鏈危機。
-    2. 波浪位階：【4】-(a) 走5-3-5鋸齒型修正已出現十大初步落底訊號（爆量吞噬長下影、跌破35442後收36866破底翻、RSI/MACD/+DI背離前兆、週KD進入20低檔、融資減幅36%大於大盤、美元/台幣週線ADX達63~66極端鈍化即將反轉），準備進入 16~21 週【4】-(b) 大反彈逃命波。
-    3. 八大加碼確認訊號（金字塔加碼法）：(1)大盤與OTC第2根帶量長紅確認K、(2)日KD交叉向上、(3)守穩破底翻支撐 35,442（跌破則失敗）、(4)帶量突破20日均線且台幣升破20日線、(5)突破下降壓力線、(6)週KD交叉向上、(7)美元回貶台幣回升、(8)費半/日經/南韓同步站上20日線。
-    4. 籌碼結構深度解讀（必須納入第五維度分析）：請特別解讀【期權籌碼快報】中的外資期貨淨空單、投信期貨淨多單對作格局、大額交易人（前五大/前十大）淨部位、小台與微台散戶指標（散戶偏多或偏空作為反向指標）、選擇權 P/C Ratio 以及選擇權最大未平倉履約價（Call 最大未平倉壓力位 vs Put 最大未平倉支撐位）。
-
-    【頻道最新影片動態】\n{yt_latest}
-    【使用者筆記】\n{user_notes}
-    【未來3日行事曆】\n{cal_3d}
-    【技術面數據】\n{json.dumps(tech_data, ensure_ascii=False)}
-    【總經與完整盤後籌碼快報】\n{json.dumps(macro_chips, ensure_ascii=False)}
-    【近48小時新聞】\n{news_data}
-
-    請嚴格輸出純 JSON（繁體中文），結構如下：
-    {{
-      "overall_decision": {{
-        "market_stance": "例如：🟡 初步落底轉折 / 區間偏多操作",
-        "total_score": 1.5,
-        "position_sizing": "底倉 30%~40% / 依確認訊號金字塔加碼",
-        "wave_stage": "【4】-(a) 初步落底 ➔ 醞釀【4】-(b) 大反彈",
+    prompt_parts = [
+        "你是專業總經與波浪量化分析師。請綜合以下數據與【紀律的投資者(@rockefellerliu1768)最新分析框架】，產出今日盤前交易決策 JSON。",
+        "【核心轉折框架】1.產業面：NVDA允許亞馬遜延後付款並提供融資擔保(AI降準)，Anthropic補貼資料中心利息(AI降息)，化解Neocloud資金斷鏈危機。",
+        "2.波浪位階：【4】-(a)走5-3-5鋸齒型修正已出現十大初步落底訊號(爆量吞噬長下影、跌破35442後收36866破底翻、RSI/MACD/+DI背離前兆、週KD進入20低檔、融資減幅36%大於大盤、美元/台幣週線ADX達63~66極端鈍化)，準備進入16~21週【4】-(b)大反彈逃命波。",
+        "3.八大加碼確認訊號(金字塔加碼法)：(1)大盤與OTC第2根帶量長紅確認K、(2)日KD交叉向上、(3)守穩破底翻支撐35,442(跌破則失敗)、(4)帶量突破20日均線且台幣升破20日線、(5)突破下降壓力線、(6)週KD交叉向上、(7)美元回貶台幣回升、(8)費半/日經/南韓同步站上20日線。",
+        "4.籌碼結構解讀：請整合外資/投信期貨對作、大額交易人(前五大/前十大)淨部位、小台與微台散戶指標、PC Ratio與選擇權最大未平倉履約價(Call壓力 vs Put支撐)。",
+        f"【頻道最新影片動態】\n{yt_latest}",
+        f"【使用者筆記】\n{user_notes}",
+        f"【未來3日行事曆】\n{cal_3d}",
+        f"【技術面數據】\n{json.dumps(tech_data, ensure_ascii=False)}",
+        f"【總經與完整盤後籌碼快報】\n{json.dumps(macro_chips, ensure_ascii=False)}",
+        f"【近48小時新聞】\n{news_data}",
+"請嚴格輸出純 JSON（繁體中文），包含以下 5 個鍵值：overall_decision (含 market_stance, total_score, position_sizing, wave_stage, action_plan)、calendar_3days (陣列3筆，含 day_label, date, event, action_tip)、major_news_impact (陣列3~5筆，含 title, sentiment, us_score, tw_score, impact_targets)、key_levels_check (陣列2~3筆，含 target, status, detail)、five_dimensions (陣列5筆，含 name, score, analysis)。"
+]
+prompt = "\n\n".join(prompt_parts)
+client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+response = None
+for model_name in ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-pro"]:
+for attempt in range(3):
+try:
+print(f"呼叫 {model_name} (第 {attempt + 1} 次)...")
+response = client.models.generate_content(
+model=model_name,
+contents=prompt,
+config=types.GenerateContentConfig(response_mime_type="application/json")
+)
+break
+except Exception as e:
+print(f"{model_name} 異常: {e}")
+time.sleep(10)
+if response:
+break
+if not response:
+raise RuntimeError("所有備援模型皆暫時無法連線")
+parsed_data = json.loads(response.text.strip().replace("json", "").replace("", ""))
+html_content = render_dashboard(parsed_data, macro_chips, update_time_str)
+with open("index.html", "w", encoding="utf-8") as f:
+f.write(html_content)
+print(f"[{update_time_str}] 戰情網頁更新完成！")
+if name == "main":
+run_pipeline()
