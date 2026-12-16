@@ -42,7 +42,7 @@ def build_market_and_opt_html(mkt):
         for k, v in items
     ]) + '</div>'
 
-seq = der.get("option_oi_sequence", [])
+    seq = der.get("option_oi_sequence", [])
     if not seq:
         return grid, '<div class="sub-text" style="padding:12px;background:var(--bg);border-radius:8px;">暫無最新選擇權履約價序列資料（可能為休市或資料更新中）</div>'
     mx = max((max(x.get("call_oi", 0), x.get("put_oi", 0)) for x in seq), default=0)
@@ -82,7 +82,7 @@ def run_pipeline():
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
     res = None
-    for m in ["gemini-2.5-pro", "gemini-3.8-flash", "gemini-2.5-flash"]:
+    for m in ["gemini-3.8-flash", "gemini-3.5-flash-lite"]:
         for _ in range(3):
             try:
                 res = client.models.generate_content(model=m, contents=prompt, config=types.GenerateContentConfig(response_mime_type="application/json"))
