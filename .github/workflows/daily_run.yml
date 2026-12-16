@@ -1,0 +1,31 @@
+name: Daily AI Trading Dashboard
+
+on:
+  schedule:
+    # 每天 UTC 08:30 執行 = 台灣時間 16:30 (台股盤後資料已出爐)
+    - cron: '30 8 * * 1-5'
+  workflow_dispatch: # 允許手動一鍵測試執行
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run AI Analysis
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+        run: python analyze_ai.py
+      - name: Commit and Push updated HTML
+        run: |
+          git config --global user.name "AI-Bot"
+          git config --global user.email "bot@example.com"
+          git add index.html
+          git commit -m "Update daily trading report" || exit 0
+          git push
