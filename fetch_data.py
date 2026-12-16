@@ -2,6 +2,7 @@ import yfinance as yf
 import pandas as pd
 import requests
 from tavily import TavilyClient
+from datetime import datetime, timedelta
 import os
 
 def get_technical_data():
@@ -10,14 +11,12 @@ def get_technical_data():
     tech_summary = {}
     
     for name, symbol in tickers.items():
-        # 抓取近 2 年日線資料計算均線
         df = yf.download(symbol, period="2y", interval="1d", progress=False)
         close = df['Close'].squeeze()
         ma60 = close.rolling(60).mean().iloc[-1]   # 季線
         ma120 = close.rolling(120).mean().iloc[-1] # 半年線
         curr_price = close.iloc[-1]
         
-        # 抓取月線並使用純 Pandas 計算標準月 KD (9, 3, 3)
         df_m = yf.download(symbol, period="5y", interval="1mo", progress=False)
         high_m = df_m['High'].squeeze()
         low_m = df_m['Low'].squeeze()
@@ -49,25 +48,77 @@ def get_technical_data():
         }
     return tech_summary
 
+def get_futures_and_options():
+    """透過 FinMind API 抓取外資台指期未平倉與選擇權 P/C Ratio"""
+    token = os.environ.get("FINMIND_API_KEY", "")
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    url = "https://api.finmindtrade.com/api/v4/data"
+    start_date = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d")
+    
+    # 1. 抓取台指期(TX)三大法人未平倉
+    fut_info = "暫無期貨數據"
+    try:
+        params_fut = {
+            "dataset": "TaiwanFuturesInstitutionalInvestors",
+            "data_id": "TX",
+            "start_date": start_date
+        }
+        res_fut = requests.get(url, headers=headers, params=params_fut, timeout=10).json()
+        df_fut = pd.DataFrame(res_fut.get("data", []))
+        if not df_fut.empty:
+            latest_date = df_fut["date"].max()
+            df_latest = df_fut[df_fut["date"] == latest_date]
+            foreign_row = df_latest[df_latest["name"].str.contains("外資", na=False)]
+            if not foreign_row.empty:
+                long_oi = int(foreign_row["long_open_interest_balance_volume"].iloc[0])
+                short_oi = int(foreign_row["short_open_interest_balance_volume"].iloc[0])
+                net_oi = long_oi - short_oi
+                fut_info = f"{latest_date} 外資台指期淨未平倉: {net_oi:+,} 口 (多單 {long_oi:,} / 空單 {short_oi:,})"
+    except Exception as e:
+        fut_info = f"期貨抓取異常 ({str(e)})"
+
+    # 2. 抓取臺指選擇權(TXO)未平倉 P/C Ratio
+    opt_info = "暫無選擇權數據"
+    try:
+        params_opt = {
+            "dataset": "TaiwanOptionOpenInterestPutCallRatio",
+            "data_id": "TXO",
+            "start_date": start_date
+        }
+        res_opt = requests.get(url, headers=headers, params=params_opt, timeout=10).json()
+        df_opt = pd.DataFrame(res_opt.get("data", []))
+        if not df_opt.empty:
+            latest_opt = df_opt.iloc[-1]
+            opt_date = latest_opt.get("date", "")
+            pc_oi = latest_opt.get("PutCallRatio", latest_opt.get("put_call_ratio", "N/A"))
+            opt_info = f"{opt_date} 臺指選擇權未平倉 P/C Ratio: {pc_oi}%"
+    except Exception as e:
+        opt_info = f"選擇權抓取異常 ({str(e)})"
+
+    return {"外資台指期未平倉": fut_info, "選擇權PCRatio": opt_info}
+
 def get_macro_and_chips():
     """抓取(二)(三)總經與(五)籌碼匯率"""
     twd = yf.Ticker("TWD=X").history(period="5d")['Close'].iloc[-1]
     us10y = yf.Ticker("^TNX").history(period="5d")['Close'].iloc[-1]
     wti = yf.Ticker("CL=F").history(period="5d")['Close'].iloc[-1]
     
-    # 台灣證交所 OpenAPI 抓取三大法人買賣超 (加 try-except 避免假日或盤中無資料報錯)
+    # 台灣證交所 OpenAPI 完整網址抓取三大法人現貨買賣超
     try:
         twse_url = "https://twse.com.tw"
         res = requests.get(twse_url, timeout=10).json()
         inst_data = res.get('data', [])
     except Exception as e:
         inst_data = f"暫無最新盤後資料 ({str(e)})"
-
+        
+    deriv_data = get_futures_and_options()
+    
     return {
         "台幣匯率": round(float(twd), 3),
         "美債10年殖利率": round(float(us10y), 3),
         "WTI原油": round(float(wti), 2),
-        "台股三大法人今日買賣超": inst_data
+        "台股三大法人現貨買賣超": inst_data,
+        "期貨與選擇權籌碼": deriv_data
     }
 
 def get_industry_news():
