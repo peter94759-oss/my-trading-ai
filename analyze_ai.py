@@ -61,7 +61,7 @@ def build_chips_and_opt_html(mc):
     seq = der.get("選擇權未平倉序列", [])
     if not seq:
         return grid, '<div class="sub-text" style="padding:12px;background:var(--bg);border-radius:8px;">暫無最新選擇權序列資料（可能為休市或資料更新中）</div>'
-    mx = max([max(x["call_oi"], x["put_oi"]) for x in seq] +)
+    mx = max((max(x["call_oi"], x["put_oi"]) for x in seq), default=1)
     rows = "".join([f'<div class="opt-row {"row-highlight" if (x["is_max_call"] or x["is_max_put"]) else ""}"><div class="opt-call-cell"><div class="opt-call-bar" style="width:{int(x["call_oi"]/mx*92)}%;"></div>{"<span class=max-tag-call>壓</span>" if x["is_max_call"] else ""}<span class="opt-val">{x["call_oi"]:,}</span></div><div class="opt-strike">{x["strike"]}</div><div class="opt-put-cell"><div class="opt-put-bar" style="width:{int(x["put_oi"]/mx*92)}%;"></div><span class="opt-val">{x["put_oi"]:,}</span>{"<span class=max-tag-put>支</span>" if x["is_max_put"] else ""}</div></div>' for x in seq])
     return grid, f'<div class="opt-chart"><div class="opt-header"><div>Call 買權未平倉 (壓力)</div><div>履約價</div><div>Put 賣權未平倉 (支撐)</div></div>{rows}</div>'
 
