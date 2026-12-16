@@ -5,7 +5,6 @@ import html
 from datetime import datetime, timezone, timedelta
 from google import genai
 from google.genai import types
-from tavily import TavilyClient
 from fetch_data import get_technical_data, get_macro_and_chips, get_industry_news, get_youtube_channel_latest
 
 MARKET_CALENDAR = {
@@ -59,9 +58,74 @@ def score_badge(score):
         return f'<span class="badge bull">🟢 多方 ({s:+.1f})</span>', "#3fb950"
     return f'<span class="badge neut">🟡 轉折/中性 ({s:+.1f})</span>', "#d29922"
 
-def render_dashboard(data, update_time_str):
+def build_chips_and_opt_html(macro_chips):
+    """將抓到的期現貨籌碼與選擇權未平倉序列轉為視覺化卡片與雙向長條圖"""
+    spot = macro_chips.get("三大法人現貨買賣超", {})
+    der = macro_chips.get("期權籌碼快報", {})
+    fut = der.get("三大法人期貨未平倉", {})
+    big = der.get("大額交易人", {})
+    ret = der.get("散戶指標", {})
+    pc_ratio = der.get("PC_Ratio", "N/A")
+    twd = macro_chips.get("台幣匯率", "N/A")
+
+    def color_cls(val_str):
+        s = str(val_str)
+        if "-" in s:
+            return "txt-bear"
+        elif "+" in s:
+            return "txt-bull"
+        return ""
+
+    items = [
+        ("外資現貨買賣超", spot.get("外資", "N/A")),
+        ("投信現貨買賣超", spot.get("投信", "N/A")),
+        ("自營商現貨", spot.get("自營商", "N/A")),
+        ("三大法人現貨合計", spot.get("合計", "N/A")),
+        ("外資台指期未平倉", fut.get("外資", "N/A")),
+        ("投信台指期未平倉", fut.get("投信", "N/A")),
+        ("三大法人期貨合計", fut.get("合計", "N/A")),
+        ("選擇權 P/C Ratio", pc_ratio),
+        ("前五大交易人淨部位", big.get("前五大", "N/A")),
+        ("前十大交易人淨部位", big.get("前十大", "N/A")),
+        ("小台散戶指標", ret.get("小台散戶指標", "N/A")),
+        ("微台散戶指標 / 匯率", f"{ret.get('微台散戶指標', 'N/A')} / {twd}")
+    ]
+    grid_html = '<div class="chips-grid">' + "".join([
+        f'<div class="chip-box"><div class="chip-lbl">{lbl}</div><div class="chip-num {color_cls(val)}">{html.escape(str(val))}</div></div>'
+        for lbl, val in items
+    ]) + '</div>'
+
+    seq = der.get("選擇權未平倉序列", [])
+    if not seq:
+        opt_html = '<div class="sub-text" style="padding:12px; background:var(--bg); border-radius:8px;">暫無最新選擇權履約價序列資料（可能為休市或資料更新中）</div>'
+    else:
+        max_oi = max([max(x["call_oi"], x["put_oi"]) for x in seq] +)
+        rows = ""
+        for x in seq:
+            c_pct = int(x["call_oi"] / max_oi * 92)
+            p_pct = int(x["put_oi"] / max_oi * 92)
+            hl = "row-highlight" if (x["is_max_call"] or x["is_max_put"]) else ""
+            c_tag = '<span class="max-tag-call">壓</span>' if x["is_max_call"] else ""
+            p_tag = '<span class="max-tag-put">支</span>' if x["is_max_put"] else ""
+            rows += (
+                f'<div class="opt-row {hl}">'
+                f'<div class="opt-call-cell"><div class="opt-call-bar" style="width:{c_pct}%;"></div>{c_tag}<span class="opt-val">{x["call_oi"]:,}</span></div>'
+                f'<div class="opt-strike">{x["strike"]}</div>'
+                f'<div class="opt-put-cell"><div class="opt-put-bar" style="width:{p_pct}%;"></div><span class="opt-val">{x["put_oi"]:,}</span>{p_tag}</div>'
+                f'</div>'
+            )
+        opt_html = (
+            '<div class="opt-chart">'
+            '<div class="opt-header"><div>Call 買權未平倉 (壓力)</div><div>履約價</div><div>Put 賣權未平倉 (支撐)</div></div>'
+            f'{rows}</div>'
+        )
+    return grid_html, opt_html
+
+def render_dashboard(data, macro_chips, update_time_str):
     with open("template.html", "r", encoding="utf-8") as f:
         tpl = f.read()
+
+    chips_card_html, opt_chart_html = build_chips_and_opt_html(macro_chips)
 
     overall = data.get("overall_decision", {})
     cal_html = "".join([
@@ -113,6 +177,8 @@ def render_dashboard(data, update_time_str):
         "__POSITION_SIZING__": html.escape(str(overall.get("position_sizing", ""))),
         "__WAVE_STAGE__": html.escape(str(overall.get("wave_stage", ""))),
         "__ACTION_PLAN__": html.escape(str(overall.get("action_plan", ""))),
+        "__CHIPS_CARD_HTML__": chips_card_html,
+        "__OPT_CHART_HTML__": opt_chart_html,
         "__CALENDAR_HTML__": cal_html,
         "__NEWS_ROWS__": news_rows,
         "__LEVELS_HTML__": levels_html,
@@ -126,6 +192,13 @@ def run_pipeline():
     now_tw = datetime.now(timezone(timedelta(hours=8)))
     update_time_str = now_tw.strftime("%Y-%m-%d %H:%M:%S (台灣時間)")
 
+    tech_data = get_technical_data()
+    macro_chips = get_macro_and_chips()
+    news_data = get_industry_news()
+    yt_latest = get_youtube_channel_latest()
+    user_notes = load_user_notes()
+    cal_3d = get_3day_calendar(now_tw)
+
     prompt = f"""
     你是專業總經與波浪量化分析師。請綜合以下數據與【紀律的投資者(@rockefellerliu1768)最新分析框架】，產出今日盤前交易決策 JSON：
 
@@ -133,73 +206,19 @@ def run_pipeline():
     1. 產業面轉折：NVDA 允許亞馬遜延後近一年付款並提供融資擔保（AI降準），Anthropic 補貼資料中心利息（AI降息），化解 Neocloud 資金斷鏈危機。
     2. 波浪位階：【4】-(a) 走5-3-5鋸齒型修正已出現十大初步落底訊號（爆量吞噬長下影、跌破35442後收36866破底翻、RSI/MACD/+DI背離前兆、週KD進入20低檔、融資減幅36%大於大盤、美元/台幣週線ADX達63~66極端鈍化即將反轉），準備進入 16~21 週【4】-(b) 大反彈逃命波。
     3. 八大加碼確認訊號（金字塔加碼法）：(1)大盤與OTC第2根帶量長紅確認K、(2)日KD交叉向上、(3)守穩破底翻支撐 35,442（跌破則失敗）、(4)帶量突破20日均線且台幣升破20日線、(5)突破下降壓力線、(6)週KD交叉向上、(7)美元回貶台幣回升、(8)費半/日經/南韓同步站上20日線。
-    4. 波段操作策略：短線先測前低壓力 37,837 與 10日/20日線；因季線與半年線仍下彎、上方套牢賣壓重，採取「逢壓力先賣一趟、量縮回檔守穩 35,442 再買回」的區間波段操作。
+    4. 籌碼結構深度解讀（必須納入第五維度分析）：請特別解讀【期權籌碼快報】中的外資期貨淨空單、投信期貨淨多單對作格局、大額交易人（前五大/前十大）淨部位、小台與微台散戶指標（散戶偏多或偏空作為反向指標）、選擇權 P/C Ratio 以及選擇權最大未平倉履約價（Call 最大未平倉壓力位 vs Put 最大未平倉支撐位）。
 
-    【頻道最新影片動態】\n{get_youtube_channel_latest()}
-    【使用者筆記】\n{load_user_notes()}
-    【未來3日行事曆】\n{get_3day_calendar(now_tw)}
-    【技術面數據】\n{json.dumps(get_technical_data(), ensure_ascii=False)}
-    【總經與籌碼】\n{json.dumps(get_macro_and_chips(), ensure_ascii=False)}
-    【近48小時新聞】\n{get_industry_news()}
+    【頻道最新影片動態】\n{yt_latest}
+    【使用者筆記】\n{user_notes}
+    【未來3日行事曆】\n{cal_3d}
+    【技術面數據】\n{json.dumps(tech_data, ensure_ascii=False)}
+    【總經與完整盤後籌碼快報】\n{json.dumps(macro_chips, ensure_ascii=False)}
+    【近48小時新聞】\n{news_data}
 
     請嚴格輸出純 JSON（繁體中文），結構如下：
     {{
       "overall_decision": {{
         "market_stance": "例如：🟡 初步落底轉折 / 區間偏多操作",
         "total_score": 1.5,
-        "position_sizing": "持股 30%~40% / 依確認訊號金字塔加碼",
+        "position_sizing": "底倉 30%~40% / 依確認訊號金字塔加碼",
         "wave_stage": "【4】-(a) 初步落底 ➔ 醞釀【4】-(b) 大反彈",
-        "action_plan": "結合 35,442 防守位、37,837 壓力測試與八大確認訊號的具體操作建議"
-      }},
-      "calendar_3days": [
-        {{"day_label": "今日", "date": "YYYY/MM/DD (週X)", "event": "事件", "action_tip": "風控提醒"}},
-        {{"day_label": "明天", "date": "YYYY/MM/DD (週X)", "event": "事件", "action_tip": "風控提醒"}},
-        {{"day_label": "後天", "date": "YYYY/MM/DD (週X)", "event": "事件", "action_tip": "風控提醒"}}
-      ],
-      "major_news_impact": [
-        {{"title": "新聞事件摘要", "sentiment": "重大利多 或 重大利空 或 中性觀望", "us_score": 3.5, "tw_score": 3.0, "impact_targets": "受影響美台股標的"}}
-      ],
-      "key_levels_check": [
-        {{"target": "台股破底翻支撐 35,442 / 壓力 37,837", "status": "守穩破底翻 / 測試確認K", "detail": "現價與20日均線扣低進度"}},
-        {{"target": "八大確認訊號達成度", "status": "初步訊號成立 / 待確認", "detail": "觀察第2根長紅K、日KD金叉與台幣升值動向"}}
-      ],
-      "five_dimensions": [
-        {{"name": "(一) 產業面（AI央行放水轉折）", "score": 2.5, "analysis": "分析說明"}},
-        {{"name": "(二) 貨幣政策面", "score": -1.5, "analysis": "分析說明"}},
-        {{"name": "(三) 總體經濟面", "score": -1.0, "analysis": "分析說明"}},
-        {{"name": "(四) 技術分析面（535修正與破底翻）", "score": 2.0, "analysis": "分析說明"}},
-        {{"name": "(五) 籌碼供需面（融資大減與ADX極端值）", "score": 1.5, "analysis": "分析說明"}}
-      ]
-    }}
-    """
-
-    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    response = None
-    for model_name in ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-pro"]:
-        for attempt in range(3):
-            try:
-                print(f"呼叫 {model_name} (第 {attempt + 1} 次)...")
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(response_mime_type="application/json")
-                )
-                break
-            except Exception as e:
-                print(f"{model_name} 異常: {e}")
-                time.sleep(10)
-        if response:
-            break
-
-    if not response:
-        raise RuntimeError("所有備援模型皆暫時無法連線")
-
-    parsed_data = json.loads(response.text.strip().replace("```json", "").replace("```", ""))
-    html_content = render_dashboard(parsed_data, update_time_str)
-
-    with open("index.html", "w", encoding="utf-8") as f:
-        f.write(html_content)
-    print(f"[{update_time_str}] 戰情網頁更新完成！")
-
-if __name__ == "__main__":
-    run_pipeline()
