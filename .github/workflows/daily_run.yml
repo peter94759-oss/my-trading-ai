@@ -2,9 +2,9 @@ name: Daily AI Trading Dashboard
 
 on:
   schedule:
-    # 每天 UTC 08:30 執行 = 台灣時間 16:30 (台股盤後資料已出爐)
-    - cron: '30 8 * * 1-5'
-  workflow_dispatch: # 允許手動一鍵測試執行
+    # 每天 UTC 00:10 執行 = 台灣時間 08:10 (週一至週五台股開盤前)
+    - cron: '10 0 * * 1-5'
+  workflow_dispatch: # 允許隨時手動一鍵測試執行
 
 jobs:
   build-and-deploy:
@@ -21,12 +21,12 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
-          FINMIND_API_KEY: ${{ secrets.FINMIND_API_KEY }}  
+          FINMIND_API_KEY: ${{ secrets.FINMIND_API_KEY }}
         run: python analyze_ai.py
       - name: Commit and Push updated HTML
         run: |
           git config --global user.name "AI-Bot"
           git config --global user.email "bot@example.com"
           git add index.html
-          git commit -m "Update daily trading report" || exit 0
+          git commit -m "Update pre-market trading report" || exit 0
           git push
