@@ -21,6 +21,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          FINMIND_API_KEY: ${{ secrets.FINMIND_API_KEY }}  
         run: python analyze_ai.py
       - name: Commit and Push updated HTML
         run: |
