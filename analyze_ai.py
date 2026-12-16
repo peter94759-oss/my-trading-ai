@@ -102,11 +102,10 @@ def load_user_notes():
     return "無額外主觀筆記"
 
 def score_badge(score):
-    """根據 -5 到 +5 分數回傳固定色彩燈號與樣式"""
     try:
         s = float(score)
     except Exception:
-        s = 0
+        s = 0.0
     if s <= -2:
         return f'<span class="badge bear">🔴 空方 ({s:+.1f})</span>', "#f85149"
     elif s >= 2:
@@ -115,14 +114,12 @@ def score_badge(score):
         return f'<span class="badge neut">🟡 震盪/中性 ({s:+.1f})</span>', "#d29922"
 
 def render_fixed_dashboard(data, update_time_str):
-    """固定 HTML/CSS 專業暗黑金融戰情模板（100% 不跑版）"""
     overall = data.get("overall_decision", {})
     cal_list = data.get("calendar_3days", [])
     news_list = data.get("major_news_impact", [])
     key_levels = data.get("key_levels_check", [])
     dims = data.get("five_dimensions", [])
 
-    # 1. 未來 3 日行事曆 HTML
     cal_html = ""
     for item in cal_list:
         cal_html += f"""
@@ -133,23 +130,27 @@ def render_fixed_dashboard(data, update_time_str):
         </div>
         """
 
-    # 2. 重大新聞衝擊表格 HTML
     news_rows = ""
     for n in news_list:
         tag = str(n.get("sentiment", "中性"))
         tag_cls = "bear" if "空" in tag else ("bull" if "多" in tag else "neut")
-        us_s = n.get("us_score", 0)
-        tw_s = n.get("tw_score", 0)
+        try:
+            us_s = float(n.get("us_score", 0))
+        except Exception:
+            us_s = 0.0
+        try:
+            tw_s = float(n.get("tw_score", 0))
+        except Exception:
+            tw_s = 0.0
         news_rows += f"""
         <tr>
             <td><strong>{html.escape(str(n.get('title', '')))}</strong><br><span class="sub-text">{html.escape(str(n.get('impact_targets', '')))}</span></td>
             <td><span class="badge {tag_cls}">{html.escape(tag)}</span></td>
-            <td class="num-col {'txt-bear' if float(us_s)<0 else 'txt-bull'}">{float(us_s):+.1f}</td>
-            <td class="num-col {'txt-bear' if float(tw_s)<0 else 'txt-bull'}">{float(tw_s):+.1f}</td>
+            <td class="num-col {'txt-bear' if us_s < 0 else 'txt-bull'}">{us_s:+.1f}</td>
+            <td class="num-col {'txt-bear' if tw_s < 0 else 'txt-bull'}">{tw_s:+.1f}</td>
         </tr>
         """
 
-    # 3. 關鍵點位驗證 HTML
     levels_html = ""
     for lv in key_levels:
         levels_html += f"""
@@ -160,10 +161,12 @@ def render_fixed_dashboard(data, update_time_str):
         </div>
         """
 
-    # 4. 五大維度評測 HTML
     dims_html = ""
     for d in dims:
-        sc = float(d.get("score", 0))
+        try:
+            sc = float(d.get("score", 0))
+        except Exception:
+            sc = 0.0
         badge_html, bar_color = score_badge(sc)
         pct = min(100, max(5, int((sc + 5) / 10 * 100)))
         dims_html += f"""
@@ -180,42 +183,24 @@ def render_fixed_dashboard(data, update_time_str):
     stance = str(overall.get("market_stance", "謹慎觀望"))
     stance_cls = "bear" if ("空" in stance or "跌" in stance or "避險" in stance) else ("bull" if "多" in stance else "neut")
 
-    return f"""<!DOCTYPE html>
-<html lang="zh-Hant">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="AI交易戰情室">
-<title>AI 五維度盤前交易戰情室</title>
-<style>
-  :root {{
-    --bg: #0d1117; --card: #161b22; --border: #30363d;
-    --text: #e6edf3; --sub: #8b949e; --accent: #58a6ff;
-    --bear: #f85149; --bear-bg: rgba(248,81,73,0.15);
-    --bull: #3fb950; --bull-bg: rgba(63,185,80,0.15);
-    --neut: #d29922; --neut-bg: rgba(210,153,34,0.15);
-  }}
-  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  body {{
-    background: var(--bg); color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
-    line-height: 1.55; padding-bottom: 40px;
-  }}
-  .top-bar {{
-    background: #161b22; border-bottom: 1px solid var(--border);
-    padding: 12px 16px; text-align: center; font-size: 13px; color: var(--accent);
-    position: sticky; top: 0; z-index: 100; backdrop-filter: blur(8px);
-  }}
-  .container {{ max-width: 920px; margin: 0 auto; padding: 16px; }}
-  .hero-card {{
-    background: linear-gradient(145deg, #161b22, #1c2331);
-    border: 1px solid var(--border); border-radius: 14px; padding: 20px; margin-bottom: 18px;
-  }}
-  .hero-top {{ display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }}
-  .hero-title {{ font-size: 20px; font-weight: 700; }}
-  .metrics-row {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }}
-  .metric-pill {{ background: rgba(13,17,23,0.7); border: 1px solid var(--border); border-radius: 10px; padding: 10px; text-align: center; }}
-  .metric-label {{ font-size: 12px; color: var(--sub); }}
-  .metric-val {{ font-size: 16px; font-weight: 700; margin-top: 2px; color: #fff; }}
+    html_parts = [
+        '<!DOCTYPE html>',
+        '<html lang="zh-Hant">',
+        '<head>',
+        '<meta charset="UTF-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">',
+        '<meta name="apple-mobile-web-app-capable" content="yes">',
+        '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
+        '<meta name="apple-mobile-web-app-title" content="AI交易戰情室">',
+        '<title>AI 五維度盤前交易戰情室</title>',
+        '<style>',
+        '  :root { --bg: #0d1117; --card: #161b22; --border: #30363d; --text: #e6edf3; --sub: #8b949e; --accent: #58a6ff; --bear: #f85149; --bear-bg: rgba(248,81,73,0.15); --bull: #3fb950; --bull-bg: rgba(63,185,80,0.15); --neut: #d29922; --neut-bg: rgba(210,153,34,0.15); }',
+        '  * { box-sizing: border-box; margin: 0; padding: 0; }',
+        '  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; line-height: 1.55; padding-bottom: 40px; }',
+        '  .top-bar { background: #161b22; border-bottom: 1px solid var(--border); padding: 12px 16px; text-align: center; font-size: 13px; color: var(--accent); position: sticky; top: 0; z-index: 100; }',
+        '  .container { max-width: 920px; margin: 0 auto; padding: 16px; }',
+        '  .hero-card { background: linear-gradient(145deg, #161b22, #1c2331); border: 1px solid var(--border); border-radius: 14px; padding: 20px; margin-bottom: 18px; }',
+        '  .hero-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }',
+        '  .hero-title { font-size: 20px; font-weight: 700; }',
+        '  .metrics-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }',
+        '  .metric-pill { background: rgba(13,17,23,0.7); border: 1px solid var(--border); border-radius: 10px; padding: 10px; text-align: center; }',
