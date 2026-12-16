@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>總體經濟與量化交易五大維度深度戰略報告</title>
+    <style>
+        :root {
+            --bg-base: #0a0d14;
+            --bg-surface: #111827;
+            --bg-card: #161f30;
+            --bg-card-hover: #1c273c;
+            --border-color: rgba(255, 255, 255, 0.08);
+            --border-highlight: rgba(239, 68, 68, 0.3);
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            --text-dim: #6b7280;
+            --bear-red: #ef4444;
+            --bear-dark: #7f1d1d;
+            --bull-green: #10b981;
+            --accent-blue: #38bdf8;
+            --accent-amber: #f59e0b;
+            --accent-purple: #818cf8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-base);
+            color: var(--text-main);
+            line-height: 1.6;
+            padding: 24px;
+        }
+
+        .dashboard-container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        /* Header Bar */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 24px;
+            background: linear-gradient(135deg, #111827, #1e1b4b);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            margin-bottom: 24px;
+        }
+
+        .header h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px;
+            border-radius: 9999px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            background: rgba(239, 68, 68, 0.15);
+            color: var(--bear-red);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--bear-red);
+            box-shadow: 0 0 8px var(--bear-red);
+        }
+
+        /* Executive Summary Grid */
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .metric-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 18px 20px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .metric-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4px;
+            height: 100%;
+            background: var(--border-color);
+        }
+
+        .metric-card.danger::before { background: var(--bear-red); }
+        .metric-card.warning::before { background: var(--accent-amber); }
+        .metric-card.info::before { background: var(--accent-blue); }
+
+        .metric-title {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 6px;
+        }
+
+        .metric-value {
+            font-size: 1.6rem;
+            font-weight: 700;
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+        }
+
+        .metric-desc {
+            font-size: 0.82rem;
+            color: var(--text-dim);
+            margin-top: 6px;
+        }
+
+        /* Five Dimensions Grid */
+        .section-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .dimensions-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+            gap: 20px;
+            margin-bottom: 28px;
+        }
+
+        .dim-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 22px;
+            transition: all 0.2s ease;
+        }
+
+        .dim-card:hover {
+            border-color: rgba(255, 255, 255, 0.15);
+            background: var(--bg-card-hover);
+        }
+
+        .dim-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 14px;
+        }
+
+        .dim-name {
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+
+        .score-badge {
+            font-size: 0.9rem;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 6px;
+        }
+
+        .score-bear-extreme { background: #991b1b; color: #fee2e2; }
+        .score-bear-high { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+        .score-neutral { background: rgba(156, 163, 175, 0.2); color: #e5e7eb; }
+
+        .progress-bar-bg {
+            background: #1f2937;
+            height: 6px;
+            border-radius: 3px;
+            margin-bottom: 16px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            background: var(--bear-red);
+            border-radius: 3px;
+        }
+
+        .dim-content {
+            font-size: 0.9rem;
+            color: #d1d5db;
+        }
+
+        .dim-content ul {
+            list-style: none;
+            padding-left: 0;
+        }
+
+        .dim-content li {
+            position: relative;
+            padding-left: 18px;
+            margin-bottom: 8px;
+        }
+
+        .dim-content li::before {
+            content: '▪';
+            position: absolute;
+            left: 0;
+            color: var(--accent-blue);
+        }
+
+        /* Quant Table */
+        .table-container {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            overflow-x: auto;
+            margin-bottom: 28px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.88rem;
+        }
+
+        th {
+            background: #1e293b;
+            color: var(--text-muted);
+            padding: 14px 18px;
+            font-weight: 600;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        td {
+            padding: 14px 18px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            color: var(--text-main);
+        }
+
+        tr:last-child td { border-bottom: none; }
+        tr:hover td { background: rgba(255, 255, 255, 0.02); }
+
+        .tag-down {
+            color: var(--bear-red);
+            background: rgba(239, 68, 68, 0.1);
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+
+        /* Strategy Allocation Section */
+        .strategy-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 900px) {
+            .strategy-container { grid-template-columns: 1fr; }
+            .dimensions-grid { grid-template-columns: 1fr; }
+        }
+
+        .strategy-box {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 24px;
+        }
+
+        .alloc-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 14px;
+        }
+
+        .alloc-label {
+            font-size: 0.92rem;
+            font-weight: 600;
+        }
+
+        .alloc-bar-wrap {
+            width: 50%;
+            background: #1e293b;
+            height: 10px;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+
+        .alloc-fill {
+            height: 100%;
+            border-radius: 5px;
+        }
+
+        .alert-callout {
+            background: rgba(239, 68, 68, 0.08);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            border-radius: 8px;
+            padding: 16px;
+            margin-top: 16px;
+            font-size: 0.88rem;
+            color: #fca5a5;
+        }
+
+        .alert-callout strong {
+            color: #f87171;
+        }
+    </style>
+</head>
+<body>
+
+<div class="dashboard-container">
+
+    <!-- Header -->
+    <header class="header">
+        <div>
+            <h1>全景總經與量化多空決策系統</h1>
+            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 4px;">基於五大維度框架之即時推演與資產防禦配置</p>
+        </div>
+        <div class="status-pill">
+            <span class="status-dot"></span>
+            市場位階：【4】-(a) 主跌破位段
+        </div>
+    </header>
+
+    <!-- Executive Summary Metrics -->
+    <div class="summary-grid">
+        <div class="metric-card danger">
+            <div class="metric-title">綜合多空評分</div>
+            <div class="metric-value" style="color: var(--bear-red);">-4.3 <span style="font-size: 0.9rem; color: var(--text-dim);">/ [-5 ~ +5]</span></div>
+            <div class="metric-desc">全維度深度共振偏空，主跌趨勢明確</div>
+        </div>
+        <div class="metric-card warning">
+            <div class="metric-title">WTI 原油 (反彈門檻: &lt; $70)</div>
+            <div class="metric-value">$78.05</div>
+            <div class="metric-desc">高於70美元安全區，尚未滿足4-B大反彈條件</div>
+        </div>
+        <div class="metric-card danger">
+            <div class="metric-title">美債10年期殖利率</div>
+            <div class="metric-value" style="color: var(--bear-red);">4.871%</div>
+            <div class="metric-desc">高位頑固，對風險資產估值施加強烈折現壓力</div>
+        </div>
+        <div class="metric-card danger">
+            <div class="metric-title">台幣匯率 (USD/TWD)</div>
+            <div class="metric-value" style="color: var(--bear-red);">33.067</div>
+            <div class="metric-desc">失守33整數大關，外資被動提款與資本外流加劇</div>
+        </div>
+    </div>
+
+    <!-- Technical Status Table -->
+    <div class="section-title">📊 關鍵資產量化技術結構</div>
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>資產 / 代號</th>
+                    <th>現價</th>
+                    <th>季線 (60MA)</th>
+                    <th>半年線 (120MA)</th>
+                    <th>均線結構</th>
+                    <th>月 KD 狀態</th>
+                    <th>波浪位階判斷</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>NVIDIA (NVDA)</strong></td>
+                    <td style="color: #f87171; font-weight: 700;">119.22</td>
+                    <td>188.14</td>
+                    <td>199.80</td>
+                    <td><span class="tag-down">季跌破半年(死亡交叉)</span></td>
+                    <td>K 34.3 / D 52.0 (死亡交叉向下)</td>
+                    <td>破線主跌段 (跌破支撐尋求出清)</td>
+                </tr>
+                <tr>
+                    <td><strong>台積電 ADR (TSM)</strong></td>
+                    <td style="color: #f87171; font-weight: 700;">317.41</td>
+                    <td>400.83</td>
+                    <td>410.20</td>
+                    <td><span class="tag-down">季跌破半年(死亡交叉)</span></td>
+                    <td>K 38.8 / D 61.2 (死亡交叉向下)</td>
+                    <td>領先破線，回撤下檔估值區間</td>
+                </tr>
+                <tr>
+                    <td><strong>費城半導體 (SOX)</strong></td>
+                    <td style="color: #f87171; font-weight: 700;">8,840.19</td>
+                    <td>10,746.18</td>
+                    <td>11,384.66</td>
+                    <td><span class="tag-down">季跌破半年(死亡交叉)</span></td>
+                    <td>K 42.2 / D 59.5 (空頭排列)</td>
+                    <td>【4】-(a) 核心領跌板塊</td>
+                </tr>
+                <tr>
+                    <td><strong>那斯達克 (NASDAQ)</strong></td>
+                    <td style="color: #f87171; font-weight: 700;">23,106.43</td>
+                    <td>25,519.70</td>
+                    <td>25,792.54</td>
+                    <td><span class="tag-down">季跌破半年(死亡交叉)</span></td>
+                    <td>K 56.7 / D 71.6 (高檔死叉向下)</td>
+                    <td>科技權值股估值修正中</td>
+                </tr>
+                <tr>
+                    <td><strong>加權指數 (TAIEX)</strong></td>
+                    <td style="color: #f87171; font-weight: 700;">36,866.52</td>
+                    <td>43,561.09</td>
+                    <td>44,356.92</td>
+                    <td><span class="tag-down">季跌破半年(死亡交叉)</span></td>
+                    <td>K 58.7 / D 75.2 (死叉向下發散)</td>
+                    <td>乖離擴大，防範多殺多流動性風險</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Five Dimensions Evaluation -->
+    <div class="section-title">🧠 五大維度交易框架深度推演</div>
+    <div class="dimensions-grid">
+        
+        <!-- 1. 產業面 -->
+        <div class="dim-card">
+            <div class="dim-header">
+                <div>
+                    <div class="dim-name">(一) 產業面 (最核心驅動)</div>
+                    <div style="font-size: 0.8rem; color: var(--text-dim); margin-top: 2px;">AI基建動能、出口管制、庫存積壓</div>
+                </div>
+                <span class="score-badge score-bear-extreme">-4.5 (極空)</span>
+            </div>
+            <div class="progress-bar-bg"><div class="progress-bar-fill" style="width: 90%;"></div></div>
+            <div class="dim-content">
+                <ul>
+                    <li><strong>晶片禁令全面惡化：</strong>美國對華半導體出口管制顯著收緊，最新外媒證實輝達（NVIDIA）AI 伺服器供應鏈受審查而停擺（Stall/Halt），全球合規審查直接阻斷營收轉化。</li>
+                    <li><strong>Capex 預期見頂焦慮：</strong>市場開始定價「2027 年 AI 資本支出放緩」情境。雲端巨頭（Hyperscalers）前期超額前置投資（Front-Loaded）面臨投報率（ROI）檢驗，硬體追加訂單動能劇降。</li>
+                    <li><strong>零組件與模組庫存壓力浮現：</strong>伺服器出貨延遲引發鏈上零組件積壓風險，產業鏈定價權由賣方市場驟轉為買方市場。</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- 2. 貨幣政策面 -->
+        <div class="dim-card">
+            <div class="dim-header">
+                <div>
+                    <div class="dim-name">(二) 貨幣政策面</div>
+                    <div style="font-size: 0.8rem; color: var(--text-dim); margin-top: 2px;">FED利率路徑、原油門檻、通膨黏著</div>
+                </div>
+                <span class="score-badge score-bear-high">-3.5 (空方)</span>
+            </div>
+            <div class="progress-bar-bg"><div class="progress-bar-fill" style="width: 70%;"></div></div>
+            <div class="dim-content">
+                <ul>
+                    <li><strong>油價阻礙反彈契機：</strong>WTI 原油現價報 <strong>$78.05</strong>，顯著高於交易框架設定之「70 美元以下觸發 4-B 大反彈」之基準條件。能耗成本壓制通膨下行速度。</li>
+                    <li><strong>降息空間被高利率鎖死：</strong>美債10年期殖利率高達 4.871%，實質利率持續處於限制性區間，排擠權益類資產風險溢酬，流動性放寬時程受阻。</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- 3. 總體經濟面 -->
+        <div class="dim-card">
+            <div class="dim-header">
+                <div>
+                    <div class="dim-name">(三) 總體經濟面</div>
+                    <div style="font-size: 0.8rem; color: var(--text-dim); margin-top: 2px;">實質經濟領先訊號、股債關聯度</div>
+                </div>
+                <span class="score-badge score-bear-high">-3.5 (空方)</span>
+            </div>
+            <div class="progress-bar-bg"><div class="progress-bar-fill" style="width: 70%;"></div></div>
+            <div class="dim-content">
+                <ul>
+                    <li><strong>殖利率未見轉向降溫：</strong>美債殖利率維持 4.871% 高位震盪，未出現避險性資金湧入美債之「股跌債暴漲（殖利率斷崖下行）」之典型衰退末期特徵，顯示無風險回報持續抽乾股市活水。</li>
+                    <li><strong>製造業展望承壓：</strong>科技出口受晶片禁令與出貨停滯波及，台灣製造業出口與未來六個月景氣展望面臨下修風險。</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- 4. 技術分析面 -->
+        <div class="dim-card">
+            <div class="dim-header">
+                <div>
+                    <div class="dim-name">(四) 技術分析面</div>
+                    <div style="font-size: 0.8rem; color: var(--text-dim); margin-top: 2px;">型態學結構、均線扣抵、KD指標</div>
+                </div>
+                <span class="score-badge score-bear-extreme">-5.0 (極空)</span>
+            </div>
+            <div class="progress-bar-bg"><div class="progress-bar-fill" style="width: 100%;"></div></div>
+            <div class="dim-content">
+                <ul>
+                    <li><strong>多頭型態全數瓦解：</strong>美股三大指數、台股以及指標股（NVDA、TSM）已完全跌破「頭頭高、底底高」軌道，全面進入「頭頭低、底底低」之標準空頭慣性。</li>
+                    <li><strong>全面死叉共振：</strong>NVDA、TSM、SOX、NASDAQ、TAIEX 之 <strong>季線（60MA）均已跌破半年線（120MA）形成中長線死亡交叉</strong>；且現價皆大幅遠離均線下方。</li>
+                    <li><strong>月級別向下未見底：</strong>各資產月 KD 全數呈現「高檔死亡交叉或向下發散」（NVDA 月K僅 34.3，TSM 月K 38.8），波浪理論明確定位於 <strong>【4】-(a) 主跌下跌波</strong>。</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- 5. 籌碼供需面 -->
+        <div class="dim-card" style="grid-column: 1 / -1;">
+            <div class="dim-header">
+                <div>
+                    <div class="dim-name">(五) 籌碼供需面</div>
+                    <div style="font-size: 0.8rem; color: var(--text-dim); margin-top: 2px;">美股解禁海嘯、回購退潮、台幣匯率與外資外逃壓力</div>
+                </div>
+                <span class="score-badge score-bear-high">-4.0 (強空)</span>
+            </div>
+            <div class="progress-bar-bg"><div class="progress-bar-fill" style="width: 80%;"></div></div>
+            <div class="dim-content">
+                <ul>
+                    <li><strong>1.7 兆美元供給解禁海嘯：</strong>高盛（Goldman Sachs）警示美股面臨 1,750 億美元 IPO 募資供給與高達 1.7 兆美元閉鎖期解禁（Lock-up Expirations），長達 23 年由企業庫藏股（Buybacks）主導的「股票淨註銷時代」終結，二級市場供給暴增。</li>
+                    <li><strong>台幣匯率重挫加劇失血：</strong>美元兌台幣貶至 <strong>33.067</strong>，呈現單向貶值趨勢。匯率承壓將驅使外資持續透過權值股（如台積電、鴻海等）進行流動性提款，加權指數面臨不可逆的籌碼棄守。</li>
+                </ul>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Strategy & Allocation -->
+    <div class="section-title">🛡️ 交易決策與防禦性配置藍圖</div>
+    <div class="strategy-container">
+        
+        <!-- Asset Allocation -->
+        <div class="strategy-box">
+            <h3 style="font-size: 1.1rem; margin-bottom: 16px; color: var(--accent-blue);">戰略資產配置比例 (Capital Allocation)</h3>
+            
+            <div class="alloc-row">
+                <span class="alloc-label">現金儲備 (USD / 高流動性貨幣市場基金)</span>
+                <div class="alloc-bar-wrap">
+                    <div class="alloc-fill" style="width: 75%; background: var(--bull-green);"></div>
+                </div>
+                <strong style="color: var(--bull-green);">75%</strong>
+            </div>
+
+            <div class="alloc-row">
+                <span class="alloc-label">反向避險部位 (指數看跌期權 / 逆向ETF)</span>
+                <div class="alloc-bar-wrap">
+                    <div class="alloc-fill" style="width: 20%; background: var(--bear-red);"></div>
+                </div>
+                <strong style="color: var(--bear-red);">20%</strong>
+            </div>
+
+            <div class="alloc-row">
+                <span class="alloc-label">短線戰術性多單 (嚴格停損交易)</span>
+                <div class="alloc-bar-wrap">
+                    <div class="alloc-fill" style="width: 5%; background: var(--accent-amber);"></div>
+                </div>
+                <strong style="color: var(--accent-amber);">5%</strong>
+            </div>
+
+            <div class="alert-callout">
+                <strong>操盤戒律：</strong>嚴禁在【4】-(a) 主跌段進行任何中長線「左側抄底」。在產業禁令受挫與均線死叉格局下，當前的任何急速反彈皆屬「破線後的負乖離技術抽腳」，絕非回升行情。
+            </div>
+        </div>
+
+        <!-- Action Plan & Observation Triggers -->
+        <div class="strategy-box">
+            <h3 style="font-size: 1.1rem; margin-bottom: 16px; color: var(--accent-purple);">關鍵觀測門檻與【4】-B 反彈啟動條件</h3>
+            
+            <ul style="list-style: none; padding-left: 0; font-size: 0.88rem; color: #d1d5db;">
+                <li style="margin-bottom: 12px; display: flex; gap: 8px;">
+                    <span style="color: var(--bear-red);">[未滿足]</span>
+                    <div>
+                        <strong>WTI 原油跌破 $70.00：</strong><br>
+                        現價 78.05。必須等待油價有效跌破 70 美元以解除通膨黏著壓力，屆時方具備啟動 4-B 大反彈的貨幣寬鬆想像空間。
+                    </div>
+                </li>
+                <li style="margin-bottom: 12px; display: flex; gap: 8px;">
+                    <span style="color: var(--bear-red);">[未滿足]</span>
+                    <div>
+                        <strong>技術面負乖離收斂與打底訊號：</strong><br>
+                        需等待指標股（NVDA 於 100~110 區域、TSM 於 290~300 區域）出現月 KD 落入 20 以下超賣區鈍化或日線級別底背離。
+                    </div>
+                </li>
+                <li style="margin-bottom: 12px; display: flex; gap: 8px;">
+                    <span style="color: var(--bear-red);">[未滿足]</span>
+                    <div>
+                        <strong>匯率止貶訊號：</strong><br>
+                        台幣匯率需在 33.00 關卡形成明確假突破並回升至 32.80 之下，才代表外資提款潮告一段落。
+                    </div>
+                </li>
+            </ul>
+
+            <div style="background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.2); border-radius: 8px; padding: 12px; margin-top: 14px; font-size: 0.82rem; color: var(--accent-blue);">
+                <strong>當前行動策略：</strong>維持「現金為王、逢彈偏空」主基調。反彈至季線/半年線反壓（如 NVDA 160-180、台股 41,000 壓力區）應作為逢高減碼與加碼避險空單之良機。
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+</body>
+</html>
