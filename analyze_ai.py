@@ -6,93 +6,44 @@ from datetime import datetime, timezone, timedelta
 from google import genai
 from google.genai import types
 from tavily import TavilyClient
-from fetch_data import get_technical_data, get_macro_and_chips, get_industry_news
+from fetch_data import get_technical_data, get_macro_and_chips, get_industry_news, get_youtube_channel_latest
 
 MARKET_CALENDAR = {
-    "2026-12-16": "【台股】台指期月結算日（盤面震盪大，留意結算後籌碼與夜盤反應）。",
-    "2026-12-17": "【美股】留意美股盤前/盤中總經數據發布（初領失業救濟金、PMI 等）。",
-    "2026-12-18": "【美股/台股】美股第四季四巫日（衍生品大結算）、富時指數權重調整盤後生效；技術面第 13 轉折日觀察。",
-    "2026-12-23": "【技術轉折】波浪時間轉折觀察窗口（快則 12/23-24 落底觀察）。",
-    "2026-12-24": "【美股】平安夜提前收盤（美東 13:00／台灣隔日 02:00 收盤）；週選擇權到期日留意。",
+    "2026-12-16": "【台股】台指期月結算日；【4】-(a)出現爆量破底翻(低點34847、收36866)十大初步落底訊號。",
+    "2026-12-17": "【美股】初領失業救濟金、PMI 公布；觀察台股大盤與OTC是否出現第2根帶量長紅確認K。",
+    "2026-12-18": "【美股/台股】美股Q4四巫日、富時權重調整；週五起20日均線開始扣低，觀察多方表態。",
+    "2026-12-24": "【美股】平安夜提前收盤（美東 13:00／台灣隔日 02:00 收盤）。",
     "2026-12-25": "【休市】台股休市（行憲紀念日）、美股全日休市（聖誕節）。",
-    "2026-12-30": "【結算】海外指數期貨／商品結算日（富時臺灣指數、新加坡指數等最後交易/結算排程）。",
-    "2026-12-31": "【封關】年底封關前後交割與跨年部位調整（流動性較薄）；波浪時間轉折最終落底觀察窗口。",
+    "2026-12-30": "【結算】富時臺灣指數、新加坡指數等海外期貨結算日。",
+    "2026-12-31": "【封關】年底封關前後交割與跨年部位調整。",
     "2027-01-01": "【休市】台股、美股皆全日休市（元旦假期）。",
-    "2027-01-04": "【開盤】2027 年台股元旦後首個交易日（留意法人開年佈局動向）。",
-    "2027-01-08": "【台股/美股】台積電公布 2026 年 12 月營收；美股留意 12 月非農就業報告公布。",
-    "2027-01-14": "【台股重磅】台積電（2330）2026 Q4 法說會（市場聚焦 2027 資本支出、2奈米進度與 AI 需求財測）。",
-    "2027-01-18": "【休市】美股全日休市（馬丁路德金恩紀念日 MLK Jr. Day）。",
-    "2027-01-20": "【台股】1 月份台指期月結算日（留意農曆年前外資期貨避險部位變化）。",
-    "2027-01-26": "【美股】聯準會（Fed）2027 年首次 FOMC 利率決策會議第一天。",
-    "2027-01-27": "【美股】FOMC 會議第二天（台灣時間 1/28 凌晨 03:00 公布利率決議與記者會）。",
-    "2027-01-28": "【美股/台股】消化 FOMC 利率決議結果；進入台股春節封關前最後三個交易日。",
-    "2027-02-01": "【台股封關】金馬年台股農曆春節前最後交易日（13:30 收盤後封關）。",
-    "2027-02-04": "【台股休市】農曆春節連假休市開始（休市至 2/10，期間美股照常交易）。",
-    "2027-02-11": "【台股開紅盤】金羊年新春開紅盤日（補反映春節期間美股與費半累計漲跌幅）。",
-    "2027-02-15": "【休市】美股全日休市（總統日 Presidents Day）。",
-    "2027-02-17": "【台股】2 月份台指期月結算日。",
-    "2027-03-01": "【休市】台股休市（和平紀念日補假）。",
-    "2027-03-15": "【美股】美股進入夏令時間（台灣時間 21:30 開盤、翌日 04:00 收盤）。",
-    "2027-03-17": "【美股/台股】FOMC 利率決議（含點陣圖，台灣 3/18 凌晨 02:00 公布）；同日台指期月結算。",
-    "2027-03-19": "【美股】美股第一季四巫日（Quadruple Witching 衍生品大結算）。",
-    "2027-03-26": "【休市】美股全日休市（耶穌受難日 Good Friday）。",
-    "2027-04-05": "【休市】台股清明節與兒童節連假休市（4/5～4/6 休市，4/7 恢復交易）。",
-    "2027-04-21": "【台股】4 月份台指期月結算日。",
-    "2027-04-28": "【美股】FOMC 利率決議（台灣 4/29 凌晨 02:00 公布）。",
-    "2027-04-30": "【休市】台股休市（勞動節補假）。",
-    "2027-05-19": "【台股】5 月份台指期月結算日。",
-    "2027-05-31": "【休市】美股全日休市（陣亡將士紀念日 Memorial Day）。",
-    "2027-06-09": "【休市/美股】台股休市（端午節）；美股同日為 FOMC 利率決議（台灣 6/10 凌晨 02:00 公布）。",
-    "2027-06-16": "【台股】6 月份台指期月結算日。",
-    "2027-06-18": "【美股/休市】美股全日休市（六月節 Juneteenth）；美股第二季四巫日相關期權提前結算。",
-    "2027-07-05": "【休市】美股全日休市（獨立紀念日補休）。",
-    "2027-07-21": "【台股】7 月份台指期月結算日。",
-    "2027-07-28": "【美股】FOMC 利率決議（台灣 7/29 凌晨 02:00 公布）。",
-    "2027-08-18": "【台股】8 月份台指期月結算日。",
-    "2027-09-06": "【休市】美股全日休市（勞動節 Labor Day）。",
-    "2027-09-15": "【休市/美股】台股休市（中秋節）；美股同日為 FOMC 利率決議（台灣 9/16 凌晨 02:00 公布）。",
-    "2027-09-17": "【美股】美股第三季四巫日（Quadruple Witching）。",
-    "2027-09-28": "【休市】台股休市（教師節）。",
-    "2027-10-11": "【休市】台股休市（國慶日補假）。",
-    "2027-10-20": "【台股】10 月份台指期月結算日。",
-    "2027-10-25": "【休市】台股休市（臺灣光復節）。",
-    "2027-10-27": "【美股】FOMC 貨幣政策策略會議。",
-    "2027-11-08": "【美股】美股恢復冬令標準時間（台灣時間 22:30 開盤、翌日 05:00 收盤）。",
-    "2027-11-17": "【美股/台股】FOMC 利率決議（台灣 11/18 凌晨 03:00 公布）；同日台指期月結算。",
-    "2027-11-25": "【休市】美股全日休市（感恩節）。",
-    "2027-11-26": "【美股】感恩節翌日半日市（美東 13:00／台灣 11/27 02:00 提前收盤）。",
-    "2027-12-15": "【台股】12 月份台指期月結算日。",
-    "2027-12-17": "【美股】美股第四季四巫日（Quadruple Witching）。",
-    "2027-12-24": "【休市】台股休市（行憲紀念日補假）、美股全日休市（聖誕節補休）。",
-    "2027-12-30": "【台股封關】2027 年台股國曆年終封關日。",
-    "2027-12-31": "【休市】台股休市（2028 年元旦補假）。"
+    "2027-01-04": "【開盤】2027 年台股元旦後首個交易日。",
+    "2027-01-14": "【台股重磅】台積電（2330）2026 Q4 法說會（聚焦 2027 資本支出與 AI 財測）。",
+    "2027-01-18": "【休市】美股全日休市（馬丁路德金恩紀念日）。",
+    "2027-01-20": "【台股】1 月份台指期月結算日。",
+    "2027-01-27": "【美股】2027 首次 FOMC 利率決議（台灣 1/28 凌晨 03:00 公布）。",
+    "2027-02-01": "【台股封關】金馬年台股農曆春節前最後交易日（2/4～2/10 休市，2/11 開紅盤）。",
+    "2027-03-17": "【美股/台股】FOMC 利率決議（含點陣圖）；同日台指期月結算。",
+    "2027-03-19": "【美股】美股第一季四巫日。",
+    "2027-04-28": "【美股】FOMC 利率決議。",
+    "2027-06-09": "【休市/美股】台股端午節休市；美股 FOMC 利率決議。",
+    "2027-07-28": "【美股】FOMC 利率決議。",
+    "2027-09-15": "【休市/美股】台股中秋節休市；美股 FOMC 利率決議。",
+    "2027-11-17": "【美股/台股】FOMC 利率決議；同日台指期月結算。",
+    "2027-12-30": "【台股封關】2027 年台股國曆年終封關日。"
 }
 
-def get_3day_calendar_and_events(now_tw):
+def get_3day_calendar(now_tw):
     weekdays_zh = ["一", "二", "三", "四", "五", "六", "日"]
     labels = ["今日", "明天", "後天"]
-    calendar_summary = []
-    date_strings = []
-
+    res_list = []
     for i in range(3):
-        target_dt = now_tw + timedelta(days=i)
-        date_str = target_dt.strftime("%Y-%m-%d")
-        display_date = f"{target_dt.strftime('%Y/%m/%d')}（{weekdays_zh[target_dt.weekday()]}）"
-        date_strings.append(date_str)
-        event_desc = MARKET_CALENDAR.get(date_str, "無預設重大休市或結算排程（請留意動態財經日程）")
-        calendar_summary.append(f"【{labels[i]}】{display_date}：{event_desc}")
-
-    dynamic_events = ""
-    try:
-        tavily = TavilyClient(api_key=os.environ["TAVILY_API_KEY"])
-        q = f"US economic calendar CPI PPI NFP earnings Taiwan stock investor conference {' '.join(date_strings)}"
-        res = tavily.search(query=q, search_depth="basic", max_results=4)
-        snippets = [f"- {r['title']}: {r['content'][:150]}..." for r in res.get('results', [])]
-        dynamic_events = "\n".join(snippets)
-    except Exception as e:
-        dynamic_events = f"動態行事曆抓取略過 ({e})"
-
-    return "\n".join(calendar_summary) + "\n\n【網路自動偵測未來 3 日財經日程】\n" + dynamic_events
+        dt = now_tw + timedelta(days=i)
+        d_str = dt.strftime("%Y-%m-%d")
+        disp = f"{dt.strftime('%Y/%m/%d')}（{weekdays_zh[dt.weekday()]}）"
+        ev = MARKET_CALENDAR.get(d_str, "無預設休市或結算（留意美股總經數據與法說會動態）")
+        res_list.append(f"【{labels[i]}】{disp}：{ev}")
+    return "\n".join(res_list)
 
 def load_user_notes():
     if os.path.exists("my_notes.txt"):
@@ -101,125 +52,154 @@ def load_user_notes():
     return "無額外主觀筆記"
 
 def score_badge(score):
-    try:
-        s = float(score)
-    except Exception:
-        s = 0.0
+    s = float(score)
     if s <= -2:
         return f'<span class="badge bear">🔴 空方 ({s:+.1f})</span>', "#f85149"
     elif s >= 2:
         return f'<span class="badge bull">🟢 多方 ({s:+.1f})</span>', "#3fb950"
-    else:
-        return f'<span class="badge neut">🟡 震盪/中性 ({s:+.1f})</span>', "#d29922"
+    return f'<span class="badge neut">🟡 轉折/中性 ({s:+.1f})</span>', "#d29922"
 
-def render_fixed_dashboard(data, update_time_str):
+def render_dashboard(data, update_time_str):
     with open("template.html", "r", encoding="utf-8") as f:
         tpl = f.read()
 
     overall = data.get("overall_decision", {})
-    cal_list = data.get("calendar_3days", [])
-    news_list = data.get("major_news_impact", [])
-    key_levels = data.get("key_levels_check", [])
-    dims = data.get("five_dimensions", [])
-
-    cal_html = ""
-    for item in cal_list:
-        d_lbl = html.escape(str(item.get("day_label", "")))
-        d_str = html.escape(str(item.get("date", "")))
-        ev = html.escape(str(item.get("event", "")))
-        tip = html.escape(str(item.get("action_tip", "")))
-        cal_html += f'<div class="cal-item"><div class="cal-tag">{d_lbl} · {d_str}</div><div class="cal-event">{ev}</div><div class="cal-tip">💡 提醒：{tip}</div></div>\n'
+    cal_html = "".join([
+        f'<div class="cal-item"><div class="cal-tag">{html.escape(str(c.get("day_label","")))} · {html.escape(str(c.get("date","")))}</div>'
+        f'<div class="cal-event">{html.escape(str(c.get("event","")))}</div>'
+        f'<div class="cal-tip">💡 {html.escape(str(c.get("action_tip","")))}</div></div>'
+        for c in data.get("calendar_3days", [])
+    ])
 
     news_rows = ""
-    for n in news_list:
+    for n in data.get("major_news_impact", []):
         tag = str(n.get("sentiment", "中性"))
-        tag_cls = "bear" if "空" in tag else ("bull" if "多" in tag else "neut")
-        try:
-            us_s = float(n.get("us_score", 0))
-        except Exception:
-            us_s = 0.0
-        try:
-            tw_s = float(n.get("tw_score", 0))
-        except Exception:
-            tw_s = 0.0
-        title_esc = html.escape(str(n.get("title", "")))
-        imp_esc = html.escape(str(n.get("impact_targets", "")))
-        tag_esc = html.escape(tag)
-        us_cls = "txt-bear" if us_s < 0 else "txt-bull"
-        tw_cls = "txt-bear" if tw_s < 0 else "txt-bull"
-        news_rows += f'<tr><td><strong>{title_esc}</strong><br><span class="sub-text">{imp_esc}</span></td><td><span class="badge {tag_cls}">{tag_esc}</span></td><td class="num-col {us_cls}">{us_s:+.1f}</td><td class="num-col {tw_cls}">{tw_s:+.1f}</td></tr>\n'
+        cls = "bear" if "空" in tag else ("bull" if "多" in tag else "neut")
+        us_s, tw_s = float(n.get("us_score", 0)), float(n.get("tw_score", 0))
+        news_rows += (
+            f'<tr><td><strong>{html.escape(str(n.get("title","")))}</strong><br>'
+            f'<span class="sub-text">{html.escape(str(n.get("impact_targets","")))}</span></td>'
+            f'<td><span class="badge {cls}">{html.escape(tag)}</span></td>'
+            f'<td class="num-col {"txt-bear" if us_s<0 else "txt-bull"}">{us_s:+.1f}</td>'
+            f'<td class="num-col {"txt-bear" if tw_s<0 else "txt-bull"}">{tw_s:+.1f}</td></tr>'
+        )
 
-    levels_html = ""
-    for lv in key_levels:
-        t_esc = html.escape(str(lv.get("target", "")))
-        s_esc = html.escape(str(lv.get("status", "")))
-        d_esc = html.escape(str(lv.get("detail", "")))
-        levels_html += f'<div class="level-box"><div class="level-title">{t_esc}</div><div class="level-status">{s_esc}</div><div class="sub-text">{d_esc}</div></div>\n'
+    levels_html = "".join([
+        f'<div class="level-box"><div class="level-title">{html.escape(str(lv.get("target","")))}</div>'
+        f'<div class="level-status">{html.escape(str(lv.get("status","")))}</div>'
+        f'<div class="sub-text">{html.escape(str(lv.get("detail","")))}</div></div>'
+        for lv in data.get("key_levels_check", [])
+    ])
 
     dims_html = ""
-    for d in dims:
-        try:
-            sc = float(d.get("score", 0))
-        except Exception:
-            sc = 0.0
-        badge_html, bar_color = score_badge(sc)
+    for d in data.get("five_dimensions", []):
+        sc = float(d.get("score", 0))
+        badge, color = score_badge(sc)
         pct = min(100, max(5, int((sc + 5) / 10 * 100)))
-        n_esc = html.escape(str(d.get("name", "")))
-        a_esc = html.escape(str(d.get("analysis", "")))
-        dims_html += f'<div class="dim-card"><div class="dim-header"><span class="dim-name">{n_esc}</span>{badge_html}</div><div class="progress-bg"><div class="progress-fill" style="width:{pct}%; background:{bar_color};"></div></div><div class="dim-desc">{a_esc}</div></div>\n'
+        dims_html += (
+            f'<div class="dim-card"><div class="dim-header"><span class="dim-name">{html.escape(str(d.get("name","")))}</span>{badge}</div>'
+            f'<div class="progress-bg"><div class="progress-fill" style="width:{pct}%; background:{color};"></div></div>'
+            f'<div class="dim-desc">{html.escape(str(d.get("analysis","")))}</div></div>'
+        )
 
-    stance = str(overall.get("market_stance", "謹慎觀望"))
-    stance_cls = "bear" if ("空" in stance or "跌" in stance or "避險" in stance) else ("bull" if "多" in stance else "neut")
+    stance = str(overall.get("market_stance", "轉折觀察"))
+    stance_cls = "bear" if ("空" in stance or "跌" in stance) else ("bull" if "多" in stance else "neut")
 
-    replacements = {
+    mapping = {
         "__UPDATE_TIME__": html.escape(update_time_str),
         "__STANCE_CLS__": stance_cls,
         "__STANCE__": html.escape(stance),
-        "__TOTAL_SCORE__": html.escape(str(overall.get("total_score", "N/A"))),
-        "__POSITION_SIZING__": html.escape(str(overall.get("position_sizing", "N/A"))),
-        "__WAVE_STAGE__": html.escape(str(overall.get("wave_stage", "N/A"))),
+        "__TOTAL_SCORE__": html.escape(str(overall.get("total_score", "0"))),
+        "__POSITION_SIZING__": html.escape(str(overall.get("position_sizing", ""))),
+        "__WAVE_STAGE__": html.escape(str(overall.get("wave_stage", ""))),
         "__ACTION_PLAN__": html.escape(str(overall.get("action_plan", ""))),
         "__CALENDAR_HTML__": cal_html,
         "__NEWS_ROWS__": news_rows,
         "__LEVELS_HTML__": levels_html,
         "__DIMS_HTML__": dims_html,
     }
-    for k, v in replacements.items():
+    for k, v in mapping.items():
         tpl = tpl.replace(k, v)
     return tpl
 
 def run_pipeline():
-    tw_tz = timezone(timedelta(hours=8))
-    now_tw = datetime.now(tw_tz)
+    now_tw = datetime.now(timezone(timedelta(hours=8)))
     update_time_str = now_tw.strftime("%Y-%m-%d %H:%M:%S (台灣時間)")
 
-    calendar_3d = get_3day_calendar_and_events(now_tw)
-    tech_data = get_technical_data()
-    macro_chips = get_macro_and_chips()
-    news_data = get_industry_news()
-    user_notes = load_user_notes()
-    
     prompt = f"""
-    你是一位頂尖的總體經濟與量化交易分析師。請根據以下最新市場數據、近48小時全球重大新聞、未來3日台美股行事曆，並高度重視【我的最新盤前/盤後核心筆記與關鍵點位】，對照「五大維度交易框架」進行深度分析。
+    你是專業總經與波浪量化分析師。請綜合以下數據與【紀律的投資者(@rockefellerliu1768)最新分析框架】，產出今日盤前交易決策 JSON：
 
-    【我的最新盤前/盤後核心筆記與關鍵點位（最高優先級參考）】
-    {user_notes}
+    【核心轉折框架與確認訊號（最高優先級）】
+    1. 產業面轉折：NVDA 允許亞馬遜延後近一年付款並提供融資擔保（AI降準），Anthropic 補貼資料中心利息（AI降息），化解 Neocloud 資金斷鏈危機。
+    2. 波浪位階：【4】-(a) 走5-3-5鋸齒型修正已出現十大初步落底訊號（爆量吞噬長下影、跌破35442後收36866破底翻、RSI/MACD/+DI背離前兆、週KD進入20低檔、融資減幅36%大於大盤、美元/台幣週線ADX達63~66極端鈍化即將反轉），準備進入 16~21 週【4】-(b) 大反彈逃命波。
+    3. 八大加碼確認訊號（金字塔加碼法）：(1)大盤與OTC第2根帶量長紅確認K、(2)日KD交叉向上、(3)守穩破底翻支撐 35,442（跌破則失敗）、(4)帶量突破20日均線且台幣升破20日線、(5)突破下降壓力線、(6)週KD交叉向上、(7)美元回貶台幣回升、(8)費半/日經/南韓同步站上20日線。
+    4. 波段操作策略：短線先測前低壓力 37,837 與 10日/20日線；因季線與半年線仍下彎、上方套牢賣壓重，採取「逢壓力先賣一趟、量縮回檔守穩 35,442 再買回」的區間波段操作。
 
-    【📅 未來 3 日台美股重點行事曆】
-    {calendar_3d}
+    【頻道最新影片動態】\n{get_youtube_channel_latest()}
+    【使用者筆記】\n{load_user_notes()}
+    【未來3日行事曆】\n{get_3day_calendar(now_tw)}
+    【技術面數據】\n{json.dumps(get_technical_data(), ensure_ascii=False)}
+    【總經與籌碼】\n{json.dumps(get_macro_and_chips(), ensure_ascii=False)}
+    【近48小時新聞】\n{get_industry_news()}
 
-    【我的五大維度觀察框架】
-    (一) 產業面（最主要因素）：AI基建是否放緩、中美晶片管制、伺服器庫存積壓與降價、AI資料中心用電稅政策、雲端業者整併。
-    (二) 貨幣政策面：FED升息路徑、核心CPI/核心PPI是否黏著升溫、非農就業是否疲弱、WTI原油是否跌破70美元（70美元以下為4-B大反彈依據）。
-    (三) 總體經濟面：景氣衰退領先訊號（原物料走勢、美債殖利率動向、股跌債漲、台灣PMI與未來六個月展望）。
-    (四) 技術分析面：美台股與AI指標股（NVDA、TSM）是否領先破底、打破「頭頭高底底高」、月KD向下/背離、季線與半年線死亡交叉、是否處於【4】-(a)下跌波，並追蹤筆記中的關鍵點位與時間轉折日。
-    (五) 籌碼供需面：美股解禁潮與IPO供給壓力、台股外資現貨買賣超、外資台指期未平倉淨空單、選擇權P/C Ratio與台幣匯率貶值壓力。
-
-    【今日即時客觀市場數據】
-    1. 技術面指標：{json.dumps(tech_data, ensure_ascii=False)}
-    2. 總經與台股籌碼：{json.dumps(macro_chips, ensure_ascii=False)}
-    3. 近48小時美台股重大新聞雷達：\n{news_data}
-
-    請嚴格輸出符合以下結構的純 JSON 物件（繁體中文）：
+    請嚴格輸出純 JSON（繁體中文），結構如下：
     {{
       "overall_decision": {{
+        "market_stance": "例如：🟡 初步落底轉折 / 區間偏多操作",
+        "total_score": 1.5,
+        "position_sizing": "持股 30%~40% / 依確認訊號金字塔加碼",
+        "wave_stage": "【4】-(a) 初步落底 ➔ 醞釀【4】-(b) 大反彈",
+        "action_plan": "結合 35,442 防守位、37,837 壓力測試與八大確認訊號的具體操作建議"
+      }},
+      "calendar_3days": [
+        {{"day_label": "今日", "date": "YYYY/MM/DD (週X)", "event": "事件", "action_tip": "風控提醒"}},
+        {{"day_label": "明天", "date": "YYYY/MM/DD (週X)", "event": "事件", "action_tip": "風控提醒"}},
+        {{"day_label": "後天", "date": "YYYY/MM/DD (週X)", "event": "事件", "action_tip": "風控提醒"}}
+      ],
+      "major_news_impact": [
+        {{"title": "新聞事件摘要", "sentiment": "重大利多 或 重大利空 或 中性觀望", "us_score": 3.5, "tw_score": 3.0, "impact_targets": "受影響美台股標的"}}
+      ],
+      "key_levels_check": [
+        {{"target": "台股破底翻支撐 35,442 / 壓力 37,837", "status": "守穩破底翻 / 測試確認K", "detail": "現價與20日均線扣低進度"}},
+        {{"target": "八大確認訊號達成度", "status": "初步訊號成立 / 待確認", "detail": "觀察第2根長紅K、日KD金叉與台幣升值動向"}}
+      ],
+      "five_dimensions": [
+        {{"name": "(一) 產業面（AI央行放水轉折）", "score": 2.5, "analysis": "分析說明"}},
+        {{"name": "(二) 貨幣政策面", "score": -1.5, "analysis": "分析說明"}},
+        {{"name": "(三) 總體經濟面", "score": -1.0, "analysis": "分析說明"}},
+        {{"name": "(四) 技術分析面（535修正與破底翻）", "score": 2.0, "analysis": "分析說明"}},
+        {{"name": "(五) 籌碼供需面（融資大減與ADX極端值）", "score": 1.5, "analysis": "分析說明"}}
+      ]
+    }}
+    """
+
+    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+    response = None
+    for model_name in ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-pro"]:
+        for attempt in range(3):
+            try:
+                print(f"呼叫 {model_name} (第 {attempt + 1} 次)...")
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(response_mime_type="application/json")
+                )
+                break
+            except Exception as e:
+                print(f"{model_name} 異常: {e}")
+                time.sleep(10)
+        if response:
+            break
+
+    if not response:
+        raise RuntimeError("所有備援模型皆暫時無法連線")
+
+    parsed_data = json.loads(response.text.strip().replace("```json", "").replace("```", ""))
+    html_content = render_dashboard(parsed_data, update_time_str)
+
+    with open("index.html", "w", encoding="utf-8") as f:
+        f.write(html_content)
+    print(f"[{update_time_str}] 戰情網頁更新完成！")
+
+if __name__ == "__main__":
+    run_pipeline()
