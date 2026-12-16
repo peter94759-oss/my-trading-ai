@@ -8,7 +8,6 @@ from google.genai import types
 from tavily import TavilyClient
 from fetch_data import get_technical_data, get_macro_and_chips, get_industry_news
 
-# 2026/12 ~ 2027 全年台股與美股重大行事曆資料庫
 MARKET_CALENDAR = {
     "2026-12-16": "【台股】台指期月結算日（盤面震盪大，留意結算後籌碼與夜盤反應）。",
     "2026-12-17": "【美股】留意美股盤前/盤中總經數據發布（初領失業救濟金、PMI 等）。",
@@ -114,6 +113,9 @@ def score_badge(score):
         return f'<span class="badge neut">🟡 震盪/中性 ({s:+.1f})</span>', "#d29922"
 
 def render_fixed_dashboard(data, update_time_str):
+    with open("template.html", "r", encoding="utf-8") as f:
+        tpl = f.read()
+
     overall = data.get("overall_decision", {})
     cal_list = data.get("calendar_3days", [])
     news_list = data.get("major_news_impact", [])
@@ -122,13 +124,11 @@ def render_fixed_dashboard(data, update_time_str):
 
     cal_html = ""
     for item in cal_list:
-        cal_html += f"""
-        <div class="cal-item">
-            <div class="cal-tag">{html.escape(str(item.get('day_label', '')))} · {html.escape(str(item.get('date', '')))}</div>
-            <div class="cal-event">{html.escape(str(item.get('event', '')))}</div>
-            <div class="cal-tip">💡 提醒：{html.escape(str(item.get('action_tip', '')))}</div>
-        </div>
-        """
+        d_lbl = html.escape(str(item.get("day_label", "")))
+        d_str = html.escape(str(item.get("date", "")))
+        ev = html.escape(str(item.get("event", "")))
+        tip = html.escape(str(item.get("action_tip", "")))
+        cal_html += f'<div class="cal-item"><div class="cal-tag">{d_lbl} · {d_str}</div><div class="cal-event">{ev}</div><div class="cal-tip">💡 提醒：{tip}</div></div>\n'
 
     news_rows = ""
     for n in news_list:
@@ -142,24 +142,19 @@ def render_fixed_dashboard(data, update_time_str):
             tw_s = float(n.get("tw_score", 0))
         except Exception:
             tw_s = 0.0
-        news_rows += f"""
-        <tr>
-            <td><strong>{html.escape(str(n.get('title', '')))}</strong><br><span class="sub-text">{html.escape(str(n.get('impact_targets', '')))}</span></td>
-            <td><span class="badge {tag_cls}">{html.escape(tag)}</span></td>
-            <td class="num-col {'txt-bear' if us_s < 0 else 'txt-bull'}">{us_s:+.1f}</td>
-            <td class="num-col {'txt-bear' if tw_s < 0 else 'txt-bull'}">{tw_s:+.1f}</td>
-        </tr>
-        """
+        title_esc = html.escape(str(n.get("title", "")))
+        imp_esc = html.escape(str(n.get("impact_targets", "")))
+        tag_esc = html.escape(tag)
+        us_cls = "txt-bear" if us_s < 0 else "txt-bull"
+        tw_cls = "txt-bear" if tw_s < 0 else "txt-bull"
+        news_rows += f'<tr><td><strong>{title_esc}</strong><br><span class="sub-text">{imp_esc}</span></td><td><span class="badge {tag_cls}">{tag_esc}</span></td><td class="num-col {us_cls}">{us_s:+.1f}</td><td class="num-col {tw_cls}">{tw_s:+.1f}</td></tr>\n'
 
     levels_html = ""
     for lv in key_levels:
-        levels_html += f"""
-        <div class="level-box">
-            <div class="level-title">{html.escape(str(lv.get('target', '')))}</div>
-            <div class="level-status">{html.escape(str(lv.get('status', '')))}</div>
-            <div class="sub-text">{html.escape(str(lv.get('detail', '')))}</div>
-        </div>
-        """
+        t_esc = html.escape(str(lv.get("target", "")))
+        s_esc = html.escape(str(lv.get("status", "")))
+        d_esc = html.escape(str(lv.get("detail", "")))
+        levels_html += f'<div class="level-box"><div class="level-title">{t_esc}</div><div class="level-status">{s_esc}</div><div class="sub-text">{d_esc}</div></div>\n'
 
     dims_html = ""
     for d in dims:
@@ -169,38 +164,62 @@ def render_fixed_dashboard(data, update_time_str):
             sc = 0.0
         badge_html, bar_color = score_badge(sc)
         pct = min(100, max(5, int((sc + 5) / 10 * 100)))
-        dims_html += f"""
-        <div class="dim-card">
-            <div class="dim-header">
-                <span class="dim-name">{html.escape(str(d.get('name', '')))}</span>
-                {badge_html}
-            </div>
-            <div class="progress-bg"><div class="progress-fill" style="width:{pct}%; background:{bar_color};"></div></div>
-            <div class="dim-desc">{html.escape(str(d.get('analysis', '')))}</div>
-        </div>
-        """
+        n_esc = html.escape(str(d.get("name", "")))
+        a_esc = html.escape(str(d.get("analysis", "")))
+        dims_html += f'<div class="dim-card"><div class="dim-header"><span class="dim-name">{n_esc}</span>{badge_html}</div><div class="progress-bg"><div class="progress-fill" style="width:{pct}%; background:{bar_color};"></div></div><div class="dim-desc">{a_esc}</div></div>\n'
 
     stance = str(overall.get("market_stance", "謹慎觀望"))
     stance_cls = "bear" if ("空" in stance or "跌" in stance or "避險" in stance) else ("bull" if "多" in stance else "neut")
 
-    html_parts = [
-        '<!DOCTYPE html>',
-        '<html lang="zh-Hant">',
-        '<head>',
-        '<meta charset="UTF-8">',
-        '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">',
-        '<meta name="apple-mobile-web-app-capable" content="yes">',
-        '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
-        '<meta name="apple-mobile-web-app-title" content="AI交易戰情室">',
-        '<title>AI 五維度盤前交易戰情室</title>',
-        '<style>',
-        '  :root { --bg: #0d1117; --card: #161b22; --border: #30363d; --text: #e6edf3; --sub: #8b949e; --accent: #58a6ff; --bear: #f85149; --bear-bg: rgba(248,81,73,0.15); --bull: #3fb950; --bull-bg: rgba(63,185,80,0.15); --neut: #d29922; --neut-bg: rgba(210,153,34,0.15); }',
-        '  * { box-sizing: border-box; margin: 0; padding: 0; }',
-        '  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; line-height: 1.55; padding-bottom: 40px; }',
-        '  .top-bar { background: #161b22; border-bottom: 1px solid var(--border); padding: 12px 16px; text-align: center; font-size: 13px; color: var(--accent); position: sticky; top: 0; z-index: 100; }',
-        '  .container { max-width: 920px; margin: 0 auto; padding: 16px; }',
-        '  .hero-card { background: linear-gradient(145deg, #161b22, #1c2331); border: 1px solid var(--border); border-radius: 14px; padding: 20px; margin-bottom: 18px; }',
-        '  .hero-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }',
-        '  .hero-title { font-size: 20px; font-weight: 700; }',
-        '  .metrics-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }',
-        '  .metric-pill { background: rgba(13,17,23,0.7); border: 1px solid var(--border); border-radius: 10px; padding: 10px; text-align: center; }',
+    replacements = {
+        "__UPDATE_TIME__": html.escape(update_time_str),
+        "__STANCE_CLS__": stance_cls,
+        "__STANCE__": html.escape(stance),
+        "__TOTAL_SCORE__": html.escape(str(overall.get("total_score", "N/A"))),
+        "__POSITION_SIZING__": html.escape(str(overall.get("position_sizing", "N/A"))),
+        "__WAVE_STAGE__": html.escape(str(overall.get("wave_stage", "N/A"))),
+        "__ACTION_PLAN__": html.escape(str(overall.get("action_plan", ""))),
+        "__CALENDAR_HTML__": cal_html,
+        "__NEWS_ROWS__": news_rows,
+        "__LEVELS_HTML__": levels_html,
+        "__DIMS_HTML__": dims_html,
+    }
+    for k, v in replacements.items():
+        tpl = tpl.replace(k, v)
+    return tpl
+
+def run_pipeline():
+    tw_tz = timezone(timedelta(hours=8))
+    now_tw = datetime.now(tw_tz)
+    update_time_str = now_tw.strftime("%Y-%m-%d %H:%M:%S (台灣時間)")
+
+    calendar_3d = get_3day_calendar_and_events(now_tw)
+    tech_data = get_technical_data()
+    macro_chips = get_macro_and_chips()
+    news_data = get_industry_news()
+    user_notes = load_user_notes()
+    
+    prompt = f"""
+    你是一位頂尖的總體經濟與量化交易分析師。請根據以下最新市場數據、近48小時全球重大新聞、未來3日台美股行事曆，並高度重視【我的最新盤前/盤後核心筆記與關鍵點位】，對照「五大維度交易框架」進行深度分析。
+
+    【我的最新盤前/盤後核心筆記與關鍵點位（最高優先級參考）】
+    {user_notes}
+
+    【📅 未來 3 日台美股重點行事曆】
+    {calendar_3d}
+
+    【我的五大維度觀察框架】
+    (一) 產業面（最主要因素）：AI基建是否放緩、中美晶片管制、伺服器庫存積壓與降價、AI資料中心用電稅政策、雲端業者整併。
+    (二) 貨幣政策面：FED升息路徑、核心CPI/核心PPI是否黏著升溫、非農就業是否疲弱、WTI原油是否跌破70美元（70美元以下為4-B大反彈依據）。
+    (三) 總體經濟面：景氣衰退領先訊號（原物料走勢、美債殖利率動向、股跌債漲、台灣PMI與未來六個月展望）。
+    (四) 技術分析面：美台股與AI指標股（NVDA、TSM）是否領先破底、打破「頭頭高底底高」、月KD向下/背離、季線與半年線死亡交叉、是否處於【4】-(a)下跌波，並追蹤筆記中的關鍵點位與時間轉折日。
+    (五) 籌碼供需面：美股解禁潮與IPO供給壓力、台股外資現貨買賣超、外資台指期未平倉淨空單、選擇權P/C Ratio與台幣匯率貶值壓力。
+
+    【今日即時客觀市場數據】
+    1. 技術面指標：{json.dumps(tech_data, ensure_ascii=False)}
+    2. 總經與台股籌碼：{json.dumps(macro_chips, ensure_ascii=False)}
+    3. 近48小時美台股重大新聞雷達：\n{news_data}
+
+    請嚴格輸出符合以下結構的純 JSON 物件（繁體中文）：
+    {{
+      "overall_decision": {{
