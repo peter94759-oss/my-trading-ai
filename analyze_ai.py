@@ -42,15 +42,17 @@ def build_market_and_opt_html(mkt):
         for k, v in items
     ]) + '</div>'
 
-    seq = der.get("option_oi_sequence", [])
+seq = der.get("option_oi_sequence", [])
     if not seq:
         return grid, '<div class="sub-text" style="padding:12px;background:var(--bg);border-radius:8px;">暫無最新選擇權履約價序列資料（可能為休市或資料更新中）</div>'
-    mx = max((max(x["call_oi"], x["put_oi"]) for x in seq), default=1)
+    mx = max((max(x.get("call_oi", 0), x.get("put_oi", 0)) for x in seq), default=0)
+    if mx <= 0:
+        mx = 1
     rows = "".join([
-        f'<div class="opt-row {"row-highlight" if (x["is_max_call"] or x["is_max_put"]) else ""}">'
-        f'<div class="opt-call-cell"><div class="opt-call-bar" style="width:{int(x["call_oi"]/mx*92)}%;"></div>{"<span class=max-tag-call>壓</span>" if x["is_max_call"] else ""}<span class="opt-val">{x["call_oi"]:,}</span></div>'
-        f'<div class="opt-strike">{x["strike"]}</div>'
-        f'<div class="opt-put-cell"><div class="opt-put-bar" style="width:{int(x["put_oi"]/mx*92)}%;"></div><span class="opt-val">{x["put_oi"]:,}</span>{"<span class=max-tag-put>支</span>" if x["is_max_put"] else ""}</div></div>'
+        f'<div class="opt-row {"row-highlight" if (x.get("is_max_call") or x.get("is_max_put")) else ""}">'
+        f'<div class="opt-call-cell"><div class="opt-call-bar" style="width:{int(max(0, x.get("call_oi", 0))/mx*92)}%;"></div>{"<span class=max-tag-call>壓</span>" if x.get("is_max_call") else ""}<span class="opt-val">{x.get("call_oi", 0):,}</span></div>'
+        f'<div class="opt-strike">{x.get("strike", "")}</div>'
+        f'<div class="opt-put-cell"><div class="opt-put-bar" style="width:{int(max(0, x.get("put_oi", 0))/mx*92)}%;"></div><span class="opt-val">{x.get("put_oi", 0):,}</span>{"<span class=max-tag-put>支</span>" if x.get("is_max_put") else ""}</div></div>'
         for x in seq
     ])
     return grid, f'<div class="opt-chart"><div class="opt-header"><div>Call 買權未平倉 (壓力)</div><div>履約價</div><div>Put 賣權未平倉 (支撐)</div></div>{rows}</div>'
