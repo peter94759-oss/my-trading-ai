@@ -209,3 +209,29 @@ def get_macro_and_chips():
             elif "自營商(自行" in name:
                 spot_inst["自營商"] = val_str
             elif "合計" in name:
+                spot_inst["合計"] = val_str
+except Exception:
+pass
+return {
+"台幣匯率": round(float(twd), 3),
+"美債10年殖利率": round(float(us10y), 3),
+"WTI原油": round(float(wti), 2),
+"三大法人現貨買賣超": spot_inst,
+"期權籌碼快報": get_taifex_full_chips()
+}
+def get_industry_news():
+tavily = TavilyClient(api_key=os.environ["TAVILY_API_KEY"])
+queries = [
+"US stock market breaking news Nasdaq S&P 500",
+"NVIDIA Anthropic AI financing data center news",
+"TSMC Taiwan stock market sector fund flow foreign investors"
+]
+news_list = []
+for q in queries:
+try:
+res = tavily.search(query=q, topic="news", days=2, search_depth="basic", max_results=3)
+for r in res.get('results', []):
+news_list.append(f"- {r['title']}: {r['content'][:150]}...")
+except Exception:
+pass
+return "\n".join(news_list)
